@@ -1,0 +1,369 @@
+# Avid: implementation plan (Python + Qt Quick)
+
+Avid is a desktop e-reader. The design is in `/home/pizzacat/Projects/Designs/Avid.figcraft`. This plan covers how to build it with PySide6, QML, and Qt WebEngine for the reading view.
+
+Scope, from the design and the requirements:
+
+- **Libraries.** Several local libraries. Each library is one folder, and its subfolders become shelves.
+- **OPDS catalogs.** Browse OPDS 1.2 and 2.0 catalogs, then download books into a chosen library.
+- **Reader.** Three reading modes (two-page, single page, continuous), with progress, bookmarks and "Continue reading".
+
+Out of scope for v1: DRM-protected books, sync between devices, editing metadata, annotations beyond bookmarks.
+
+---
+
+## 1. Stack
+
+| Concern | Choice | Why |
+|---|---|---|
+| Language | Python 3.13+ (3.14 is installed) | Decided |
+| UI | PySide6 ~= 6.12, Qt Quick / QML, Qt Quick Controls (Basic style, fully restyled) | Decided. Basic is the only style that is fully customisable. |
+| Reading view (EPUB, MOBI, AZW3, FB2, CBZ) | Qt WebEngine `WebEngineView` + **foliate-js** (MIT), vendored at a pinned commit | Real HTML/CSS layout, pagination, CFI positions |
+| PDF | **QtPdf** (`QtQuick.Pdf`, part of PySide6) | Better than pdf.js in foliate. No extra dependency. |
+| Database | SQLite through `sqlite3` (stdlib), WAL mode, hand-written migrations | Small schema. No ORM needed. |
+| Parsing XML from books and feeds | `defusedxml` | Books and feeds are untrusted (XXE, entity bombs) |
+| HTTP | `httpx` (sync, run on worker threads) | Streaming downloads, timeouts, Basic auth, easy to test with `respx` |
+| Passwords | `keyring` (Secret Service / KWallet on Linux) | Passwords never stored in the database |
+| Watching folders | `watchdog` | Recursive watching. `QFileSystemWatcher` is not recursive. |
+| PDF metadata and cover | `pypdfium2` (Apache-2.0/BSD) | Fast first-page render for the cover |
+| Tests | `pytest`, `pytest-qt`, `respx` | |
+| Code quality | `ruff`, `pyright`, `qmllint` | |
+
+Fonts bundled with the app (all SIL OFL): **Inter** for the UI and **Merriweather** for reading and cover titles. Literata can be added later as a reading-font choice.
+
+---
+
+## 2. Architecture
+
+```
+┌──────────────────────────── QML (avid/qml) ─────────────────────────────┐
+│  Main.qml · TitleBar · Sidebar · LibraryView · CatalogView · ReaderView │
+│  Dialogs · DownloadsPopover · components/* · Theme (singleton)          │
+└───────────────▲─────────────────────────────────────────▲───────────────┘
+                │ properties / signals / models           │ QWebChannel
+┌───────────────┴──────── Qt bridge (avid/ui) ────────────┴───────────────┐
+│  AppController · LibraryModel · ShelfTreeModel · BookModel              │
+│  CatalogModel · FeedModel · DownloadModel · ReaderController            │
+│  CoverImageProvider (image://covers) · AvidSchemeHandler (avid://)      │
+└───────────────▲─────────────────────────────────────────────────────────┘
+                │ plain Python calls; results back as Qt signals
+┌───────────────┴──────── core (avid/core) · no Qt imports ───────────────┐
+│  db · libraries · scanner · metadata/{epub,fb2,cbz,mobi,pdf} · covers   │
+│  opds/{client,parse_atom,parse_json,auth} · downloads · paths           │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+Rules:
+
+- **The core never imports Qt.** It is unit-tested with plain pytest, and it is where the file-system and network logic lives.
+- **Work runs off the GUI thread.** Scanning, metadata extraction, cover rendering, OPDS requests and downloads run on a `ThreadPoolExecutor`. The bridge wraps each job in a small `Job` QObject. Its signals (`progress`, `finished`, `failed`) are delivered to the GUI thread through queued connections. QML never blocks.
+- **There is one database writer.** All writes go through a single writer thread with its own connection. Readers open their own connections, and WAL mode lets them read while it writes.
+- **Models are `QAbstractListModel` subclasses with role names.** QML binds to roles, not to Python objects. Large lists, like the book grid, are filled in batches with `beginInsertRows`.
+
+### Project layout
+
+```
+Avid/
+  pyproject.toml
+  avid/
+    __main__.py            # python -m avid
+    app.py                 # QGuiApplication, QtWebEngineQuick.initialize(), engine, singletons
+    core/
+      db.py  migrations/0001_init.sql
+      libraries.py  scanner.py  watcher.py  paths.py
+      metadata/ epub.py fb2.py cbz.py mobi.py pdf.py  __init__.py (dispatch by format)
+      covers.py            # extract, resize, cache thumbnails
+      opds/ client.py atom.py json.py model.py opensearch.py
+      downloads.py
+    ui/
+      controller.py  models/*.py  jobs.py  covers_provider.py  scheme.py  reader_bridge.py
+    qml/Avid/              # one QML module "Avid", flat: qmldir, Theme.qml (generated),
+                           # Main, Gallery, and one file per design component
+      icons/*.svg          # exported from the design file, recoloured by image://icon
+    assets/fonts/          # static Inter and Merriweather weights (OFL), cut from tools/fonts-src
+    web/
+      reader.html reader.js reader.css   # thin host page around foliate-js
+      foliate/                           # vendored, pinned commit, LICENSE kept
+  tools/
+    export_tokens.py       # .figcraft → avid/qml/Avid/Theme.qml
+    make_font_instances.py # variable fonts → static weights (Qt lists only a variable font's default)
+    screenshot.py          # render a page offscreen to PNG, to compare with the design
+    qmllint.sh
+  tests/
+    core/ ui/ fixtures/{books,feeds}/
+```
+
+Each QML component maps 1:1 to a component in the design file. Its variant properties become QML properties: Button `kind`/`size`, Library row `selected`/`status`, Catalog book `action`. That way the design file and the code use the same names.
+
+---
+
+## 3. Design tokens
+
+`tools/export_tokens.py` reads `document.json` inside the `.figcraft` zip and writes `avid/qml/Avid/Theme.qml`, a `pragma Singleton` holding colours, text styles, spacing (4 px grid) and radii (4/8). Regenerate it whenever the design changes, and never edit `Theme.qml` by hand.
+
+Current values (from the file):
+
+| Token | Value | Token | Value |
+|---|---|---|---|
+| `bg/window` | `#1B1B1B` | `text/primary` | `#DEDEDE` |
+| `bg/surface` | `#212121` | `text/secondary` | `#A8A8A8` |
+| `bg/surface-hover` | `#262626` | `text/label` | `#9A9A9A` |
+| `bg/track` | `#242424` | `text/muted` | `#8C8C8C` |
+| `border/default` | `#2E2E2E` | `accent` | `#D9A03C` |
+| `border/strong` | `#333333` | `status/error` | `#D9654C` |
+| `border/subtle` | `#3A3A3A` | `status/success` | `#8FB573` |
+| `border/marker` | `#4A4A4A` | `scrim` | `#0000008C` |
+| `paper/page` | `#E9E3D6` | `ink/primary` | `#2B2723` |
+| `paper/rule` | `#D5CDBE` | `ink/muted` | `#5C5547` |
+| `cover/title` | `#EFEADF` | `cover/author` | `#CFC8B8` |
+
+Text styles: UI/Display Inter SemiBold 20 · UI/Heading SemiBold 15 · UI/Body strong SemiBold 13 · UI/Body 13 · UI/Small 12 · UI/Caption 11 · UI/Note 11/150% · UI/Overline SemiBold 11 +1.2px · Reading/Body Merriweather 16.5/162% · Reading/Chapter heading Merriweather 22 · Cover/Title Merriweather 15/130%.
+
+Paper and ink colours go to the reader as CSS variables (section 6), not only into QML.
+
+The covers in the design are typographic: a colour block, a rule, the title and the author. `BookCard` draws that cover whenever a book has no cover image. It picks one of the 14 cover colour pairs from the design by hashing the title. A setting chooses between "Cover images" (default) and "Typographic covers".
+
+---
+
+## 4. Data model (SQLite)
+
+```sql
+libraries(id PK, name, root_path UNIQUE, use_shelves BOOL, watch BOOL,
+          status TEXT CHECK(status IN ('ready','scanning','offline')),
+          last_scan_at, created_at)
+
+books(id PK, library_id FK, rel_path, format, size, mtime, fingerprint,
+      title, sort_title, authors, series, series_index, language, identifier,
+      publisher, description, cover_key, shelf_path, added_at,
+      missing BOOL DEFAULT 0,
+      UNIQUE(library_id, rel_path))
+  -- index (library_id, shelf_path), (library_id, sort_title), (identifier)
+
+reading_state(book_id PK FK, position TEXT,   -- EPUB CFI, or "page:N" for PDF
+              fraction REAL, last_opened_at, finished BOOL)
+bookmarks(id PK, book_id FK, position, label, created_at)
+
+catalogs(id PK, name, url, version TEXT,      -- 'opds1' | 'opds2', detected
+         auth TEXT,                           -- 'none' | 'basic'
+         username, status, last_ok_at, sort_order)
+         -- password: keyring service "avid", key "catalog:<id>"
+
+downloads(id PK, catalog_id FK, entry_id, title, url, mime,
+          library_id FK, dest_rel_path, state, bytes_done, bytes_total,
+          error, created_at, updated_at)
+          -- state: queued | active | failed | done | cancelled
+
+settings(key PK, value)
+```
+
+- **Shelves** are not stored as rows. `shelf_path` is the folder path relative to the library root (`Fiction/Science Fiction`). The shelf tree and its counts come from a `GROUP BY shelf_path` that is rolled up in Python. If `use_shelves` is off, the tree is hidden.
+- **Identity across moves.** `fingerprint` = size + sha1 of the first and last 64 KiB. If a scan finds a new path whose fingerprint matches a book now marked `missing`, it updates that row's `rel_path` instead of inserting a new one. Reading progress and bookmarks survive renames and moves inside a library.
+- **Offline libraries.** If the root path is unreachable, the library's `status` becomes `offline` and nothing is deleted (frame 09). Books in it are greyed out and can't be opened.
+- **"In library" status in catalogs.** A catalog entry counts as in the library when its `dc:identifier` (urn:uuid or ISBN) matches `books.identifier`, or when a finished `downloads` row has the same `entry_id`. Otherwise it falls back to matching the normalised title and first author.
+
+---
+
+## 5. Libraries and scanning
+
+**Adding a library** (frame 07):
+
+1. The folder picker uses `FolderDialog` from `QtQuick.Dialogs`. The name defaults to the folder's name.
+2. Once a folder is picked, a dry-run scan fills in the line "Found 86 books in 14 folders · CBZ, EPUB, PDF". It counts only and does not parse files.
+3. Validation: reject a folder that is already a library, or that is inside or contains another library. Overlapping libraries would index the same books twice.
+
+**Scanner** (`core/scanner.py`):
+
+- Walks the tree with `os.scandir` and skips hidden folders and `.part` files.
+- Supported extensions: `.epub .kepub .mobi .azw .azw3 .fb2 .fb2.zip .cbz .pdf`.
+- Each pass diffs disk against the database: new files are added; files with a changed size or mtime are re-extracted; files that are gone are marked `missing`, and are deleted only after a scan that has the library root reachable. Then the move detection from section 4 runs.
+- Progress is reported as files done / total. It drives the scanning bar on the library row ("Scanning…", frame 13).
+- Files that fail to parse are recorded, not dropped. They raise the "3 files couldn't be read" banner, and Show files lists them.
+
+**Metadata** (`core/metadata/`), one module per format, each returning the same `BookMeta`:
+
+| Format | Title, authors, identifier | Cover |
+|---|---|---|
+| EPUB | `META-INF/container.xml` → OPF (`dc:*`, `calibre:series`) | manifest `cover-image` property, EPUB2 `<meta name="cover">`, first image as last resort |
+| FB2 / FB2.zip | `<title-info>` | `<coverpage>` binary |
+| CBZ | `ComicInfo.xml` if present, else the file name | first image in natural sort order |
+| MOBI / AZW3 | PalmDB + MOBI header + EXTH records 100/503/104 | EXTH 201 cover offset |
+| PDF | `pypdfium2` document info | page 1 rendered at 300 px |
+
+Covers are resized to 2× the card size (336×504), saved as WebP in `QStandardPaths.CacheLocation/covers/<fingerprint>.webp`, and served to QML through a `QQuickImageProvider` at `image://covers/<cover_key>`.
+
+**Watching** (the "Watch the folder for changes" switch): a `watchdog` observer per library. Events are debounced (2 s) into a partial rescan of the affected folders. When the switch is off, Avid rescans on launch and when you press Refresh.
+
+**Zip safety.** EPUB, CBZ and FB2.zip are untrusted zips. Read member by member, check the size of each before reading it, cap the total uncompressed size, and never extract to disk.
+
+---
+
+## 6. Reader
+
+### EPUB, MOBI, AZW3, FB2, CBZ: `ReaderView.qml` (WebEngineView + foliate-js)
+
+- **Scheme handler.** `app.py` registers an `avid://` URL scheme before the app object is created (`QWebEngineUrlScheme`), and calls `QtWebEngineQuick.initialize()` before `QGuiApplication`. `AvidSchemeHandler` serves two things:
+  - `avid://app/…` serves `avid/web/*`: the host page, foliate-js and the fonts.
+  - `avid://book/<id>` streams the book file from its library.
+
+  The page never sees a `file://` path.
+- **Locking the view down.** Only `avid://` loads. A `QWebEngineUrlRequestInterceptor` blocks `http(s)` and `file` requests from book content. `LocalContentCanAccessRemoteUrls` is false, JavaScript is allowed only for the host page, and foliate-js renders each section in a sandboxed iframe without `allow-scripts`.
+- **Python–JavaScript bridge.** A `QWebChannel` connects `ReaderController` (Python) and `reader.js`.
+  - Python to JS: `open(bookUrl, position)`, `goTo(target)`, `next()`, `prev()`, `setLayout(mode)`, `setTheme(vars)`, `setFont(family, size, lineHeight)`.
+  - JS to Python: `relocated(cfi, fraction, chapterTitle, pageInChapter, pagesInChapter)`, `tocReady(json)`, `sectionFractions(json)` (chapter markers on the bottom bar), `error(msg)`.
+- **Layout modes:**
+
+  | Design frame | Mode | foliate-js settings |
+  |---|---|---|
+  | 04 | Two-page | `flow=paginated`, `max-column-count=2` |
+  | 06 | Single page | `flow=paginated`, `max-column-count=1` |
+  | 05 | Continuous | `flow=scrolled` |
+
+  The page-turn peel in the design is drawn in QML over the WebEngineView, as decoration only.
+- **Typography.** `reader.css` sets the paper and ink colours from `Theme` as CSS variables, and Merriweather 16.5/162% as the default font. The Fonts menu in the toolbar changes the family, size and line height. Publisher CSS is overridden for colours, and for fonts only when the user turns on "Override book fonts".
+- **Progress.** On `relocated`, Avid writes `reading_state` on a short debounce (1 s) and again on close. "Continue reading" in the sidebar lists the 2 most recently opened books that are not finished.
+- **Toolbar** (frame 04): page field, bookmarks, theme, zoom, fonts. **Bottom bar:** position text, progress track with chapter markers, current chapter.
+- **Keyboard:** ←/→ and PgUp/PgDn turn pages, Home/End, `Ctrl+B` adds a bookmark, `Ctrl+=`/`Ctrl+-` change the font size, `F11` goes full screen, `Esc` returns to the library.
+
+### PDF: `PdfReaderView.qml`
+
+Uses `PdfMultiPageView` (continuous) or `PdfPageView` (single or two-page, two `PdfPageView`s side by side). The toolbar and bottom bar are the same as for other books. The position is stored as `page:N`. This avoids pdf.js entirely.
+
+---
+
+## 7. OPDS catalogs
+
+**Adding a catalog** (frame 10). Fields: URL, name, "Requires sign-in", username, password.
+
+- **Test connection** fetches the URL and detects the format: Atom with the OPDS namespace means OPDS 1.x, JSON with `metadata` and `navigation`/`publications` means OPDS 2.0.
+- On success it shows "Connected · OPDS 1.2 · 1,204 books". The book count comes from `opensearch:totalResults` or `numberOfItems` when the feed gives one.
+- A 401 response switches on "Requires sign-in" and focuses the username field.
+- Sign-in sends the username and password over **HTTP Basic auth** only. The dialog warns when credentials would go over plain `http://` to a host outside the local network (`*.home.arpa`, `*.local`, RFC 1918 addresses).
+
+**Client** (`core/opds/client.py`): `httpx.Client` per catalog with:
+
+- timeouts of 10 s connect and 30 s read;
+- `follow_redirects=True`, keeping auth only on the same origin;
+- a `User-Agent` of `Avid/<version>`;
+- an in-memory cache of feed pages with a 5-minute lifetime;
+- conditional requests (ETag / Last-Modified).
+
+**Parsers** turn both formats into one model:
+
+```
+Feed(title, kind: navigation|acquisition, entries, next_url, prev_url, search_template, facets)
+NavEntry(title, summary, href, count)
+Publication(id, title, authors, summary, cover_url, thumb_url, language, identifier,
+            acquisitions: [Acquisition(href, rel, mime, size)])
+```
+
+- **Navigation feeds** become `NavRow` lists (frame 11). A feed may mix navigation and publications: the design shows a nav list followed by a "NEWEST" shelf. To build that shelf, CatalogView takes the first navigation link with `rel=…/sort/new` (or titled "Newest"/"Recent") and shows its first page as the shelf.
+- **Acquisition feeds** become a grid of `CatalogBook`s (frame 12), with infinite scroll that follows `rel="next"`. Facets (sort and groups) feed the Sort menu, and the breadcrumb is built from the navigation path.
+- **Search** reads the OpenSearch description (`rel="search"`, `application/opensearchdescription+xml`) or the OPDS 2 templated `search` link.
+
+**Acquisition rules** decide which action a `CatalogBook` shows:
+
+| Link | Action shown |
+|---|---|
+| `…/acquisition/open-access` or plain `…/acquisition` with a supported format | **Download** |
+| Only `buy`, `borrow`, `subscribe`, or a `…/indirectAcquisition` to `application/vnd.adobe.adept+xml` (DRM) | **Purchase only** (Unavailable variant); opens the link in the browser |
+| Several formats | EPUB > KEPUB > AZW3 > MOBI > FB2 > PDF > CBZ |
+
+**Covers** in catalog views go through the same image provider with a separate HTTP cache (`image://opds/<catalog>/<hash>`). They are fetched with the catalog's auth.
+
+---
+
+## 8. Downloads
+
+`core/downloads.py` is a persistent queue in the `downloads` table, with up to 2 downloads running at once.
+
+1. **Queue.** The Download button resolves the library from the "Save to" menu (default: the library last used). Its destination is `<library>/OPDS/<catalog name>/<Author> - <Title>.<ext>`, so it shows up as an "OPDS › Standard Ebooks" shelf, as in the Done row of frame 12.
+2. **Filename safety.** The name is built only from metadata, never from `Content-Disposition`. It is sanitised: no separators, no `..`, no control characters, length capped. A suffix ` (2)` is added on collision. The final path is checked to sit inside the library root.
+3. **Stream.** The response streams into `<dest>.part`, with progress signals throttled to 10 Hz (`4.2 of 6.8 MB`). A failure leaves a failed row with the HTTP status or exception text ("Failed · server returned 404"). Retry resumes with `Range` when the server allows it.
+4. **Verify, then index.** Check the content type and magic bytes (a zip for EPUB/CBZ, `%PDF`, the BOOKMOBI header). Rename `.part` to the final name, then index that single file at once, so it appears in the library without a full rescan. The catalog card changes to "In library".
+5. **On restart,** `active` rows go back to `queued`. Cancel deletes the `.part` file.
+
+The **downloads popover** (frame 12) binds to `DownloadModel`. The footer button shows a dot while anything is queued, active or failed. "Clear finished" removes rows that are done or cancelled.
+
+---
+
+## 9. Window shell
+
+- **Custom title bar.** The window is frameless (`Qt.FramelessWindowHint`) and draws the title bar from the design (frames 01–06), with its window controls.
+  - Dragging calls `startSystemMove()`, and 6 px edge handles call `startSystemResize(edges)`. Both work on Wayland and X11.
+  - Double-clicking the title bar toggles maximise.
+- **Native decorations setting.** Some tiling and GNOME setups behave better with native decorations. Settings → "Use system title bar" switches to them and hides the custom bar.
+- **Sidebar.** The sidebar is 280 px. Collapsing it to the rail (frame 02) is animated (`NumberAnimation` on width, 160 ms), and the state is saved in `settings`.
+- **Saved state.** Window geometry and the last open view and book are restored at launch.
+
+---
+
+## 10. Milestones
+
+Each milestone ends with a working app and with its design frames reproduced. Done means: tests pass, `ruff` and `pyright` are clean, `qmllint` is clean, and the listed frames match the design side by side at 1440×944.
+
+### M0 · Skeleton (2–3 days) — done 2026-12-20
+- `pyproject.toml`, `python -m avid`, dependency pins, `pytest`/`ruff`/`pyright` configuration, pre-commit.
+- `tools/export_tokens.py` → `Theme.qml`. Icons exported from the design to SVG. Fonts bundled.
+- Frameless window, title bar, empty sidebar and rail, main area. `QtWebEngineQuick.initialize()` wired up.
+- Base components: Button, IconButton, TextField, Select, Switch, Banner, Scrim, Dialog, plus a hidden debug gallery page showing each component in every variant (the QML version of the Components page).
+- **Done when:** the gallery matches the Forms and Catalog & downloads sections of the Components page.
+
+### M1 · Libraries (1–1.5 weeks)
+- `db.py` + migration 0001, scanner, EPUB/FB2/CBZ/PDF metadata, cover cache and image provider. MOBI/AZW3 metadata in M5.
+- LibraryModel, ShelfTreeModel, BookModel. Sidebar LIBRARIES section with the shelf tree. Book grid (GridView, `BookCard` with Opened/Unread/Hover and the dog-ear).
+- Add-library dialog with dry-run count. Remove library, which removes the index only and never the files.
+- Empty state (frame 08), offline detection and banner (frame 09), scanning row, "files couldn't be read" banner.
+- **Done when:** frames 01, 02, 07, 08, 09, the hover and progress states on frame 03, and the library rows on frame 13 match. A 5,000-book test library scans in under 60 s cold and under 5 s warm. Renaming a folder keeps reading progress.
+
+### M2 · Reader (1.5–2 weeks)
+- Vendor foliate-js at a pinned commit, plus `reader.html`/`reader.js`/`reader.css`, the scheme handler, the request interceptor and the web channel.
+- Two-page, single-page and continuous modes. Toolbar, bottom bar with chapter markers, page field, keyboard shortcuts.
+- Reading state, Continue reading, bookmarks, theme and font popovers. PDF through QtPdf.
+- **Done when:** frames 04, 05 and 06 match. Position is restored to the same page after a restart. A book with remote images and `<script>` makes no network request (checked in the request log).
+
+### M3 · OPDS browsing (1–1.5 weeks)
+- Atom and JSON parsers with fixture feeds (Standard Ebooks, Project Gutenberg, Calibre content server, Kavita, Komga), recorded once and kept in `tests/fixtures/feeds/`.
+- Add-catalog dialog with Test connection and keyring storage. Catalog rows in every state (frame 13).
+- CatalogView: nav rows, NEWEST shelf, acquisition grid, infinite scroll, search, facets, breadcrumb.
+- **Done when:** frames 10 and 11 match, and the five fixture servers browse correctly in tests. A wrong password shows "Sign-in required", and the Info banner offers Sign in….
+
+### M4 · Downloads (1 week)
+- Download queue, `.part` streaming, verify, rename, index one file. "Save to" menu, popover, badge, retry and resume, cancel.
+- **Done when:** frame 12 and the download rows on frame 13 match. Killing the app mid-download and restarting resumes the download. A malicious feed entry (title `../../x`, a huge file, a wrong MIME type) cannot write outside the library.
+
+### M5 · Polish and packaging (1–2 weeks)
+- MOBI/AZW3 metadata, watch folders, settings page, "Use system title bar", accessibility (`Accessible.name` and `role` on every control, full keyboard navigation, focus rings), HiDPI checks.
+- Packaging: **Flatpak** on the KDE runtime with the PySide6 BaseApp (which includes QtWebEngine) as the main target, with an AppImage as a fallback.
+
+Rough total: **6–9 weeks** for one developer.
+
+---
+
+## 11. Testing
+
+- **core.** Unit tests on fixture books (small EPUB2/EPUB3/FB2/CBZ/PDF/MOBI files, including broken ones and a zip bomb) and fixture feeds. `respx` mocks HTTP, and the download tests use a local test server for Range and resume.
+- **ui.** `pytest-qt` tests for the models (row counts, roles, signals) and the controllers.
+- **QML.** `qmltestrunner` for component logic. Screenshot comparisons of the gallery and key screens against PNGs exported from the design file, with a tolerance; they are a review aid, not a hard gate.
+- **Performance.** A generated 10,000-book library, with a test that fails if scan time or grid scroll frame time goes past its budget.
+
+---
+
+## 12. Risks and decisions to confirm
+
+| Item | Risk / note | Default |
+|---|---|---|
+| foliate-js | No tagged releases; its API changes | Pin a commit, wrap it in `reader.js` so only one file touches its API, and re-check the API at the start of M2 |
+| Frameless window on Wayland | Resizing and snapping differ between compositors | The "Use system title bar" setting is the escape hatch |
+| PySide6 from PyPI vs Arch packages | The system package is 6.12.1. PyPI wheels bundle their own Qt. | Use a project venv with PyPI wheels, for the same Qt everywhere and in Flatpak |
+| DRM books | Can't be opened | Shown as "Purchase only". Never downloaded as broken files. |
+| Basic auth over http | Credentials sent in clear text | Allowed for local hosts with a warning; for public hosts, require confirmation |
+| Very large CBZ / PDF | Memory use | Stream zip members; QtPdf renders on demand |
+
+---
+
+## 13. First steps
+
+1. `git init`, add `pyproject.toml` and the layout above, and create a venv: `uv venv && uv pip install -e .[dev]`.
+2. Write `tools/export_tokens.py` and generate `Theme.qml`.
+3. Export the icons from the design file into `avid/qml/icons/`.
+4. Build the frameless window, the title bar and the component gallery (M0).
