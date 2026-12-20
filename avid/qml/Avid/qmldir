@@ -1,0 +1,20 @@
+module Avid
+singleton Theme 1.0 Theme.qml
+Main 1.0 Main.qml
+Gallery 1.0 Gallery.qml
+LibraryPlaceholder 1.0 LibraryPlaceholder.qml
+Icon 1.0 Icon.qml
+Button 1.0 Button.qml
+IconButton 1.0 IconButton.qml
+TextField 1.0 TextField.qml
+Select 1.0 Select.qml
+Switch 1.0 Switch.qml
+ScrollBar 1.0 ScrollBar.qml
+Banner 1.0 Banner.qml
+Scrim 1.0 Scrim.qml
+Dialog 1.0 Dialog.qml
+SectionHeader 1.0 SectionHeader.qml
+TitleBar 1.0 TitleBar.qml
+Sidebar 1.0 Sidebar.qml
+SidebarRail 1.0 SidebarRail.qml
+ResizeHandles 1.0 ResizeHandles.qml
