@@ -34,3 +34,10 @@ RemoveLibraryDialog 1.0 RemoveLibraryDialog.qml
 UnreadableFilesDialog 1.0 UnreadableFilesDialog.qml
 TreeChevron 1.0 TreeChevron.qml
 SearchField 1.0 SearchField.qml
+Popover 1.0 Popover.qml
+StepperRow 1.0 StepperRow.qml
+SegmentedChoice 1.0 SegmentedChoice.qml
+ReaderToolbar 1.0 ReaderToolbar.qml
+ReaderBottomBar 1.0 ReaderBottomBar.qml
+WebReaderPage 1.0 WebReaderPage.qml
+ReaderView 1.0 ReaderView.qml

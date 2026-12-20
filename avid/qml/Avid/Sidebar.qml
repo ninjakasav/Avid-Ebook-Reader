@@ -62,7 +62,10 @@ Rectangle {
             model: root.app.continueReading
 
             ContinueReadingItem {
+                id: crItem
+
                 required property int index
+                required property int bookId
                 required title
                 required authors
                 required coverSource
@@ -70,6 +73,7 @@ Rectangle {
                 required fraction
 
                 selected: index === 0
+                onClicked: root.app.openBook(crItem.bookId)
             }
         }
     }

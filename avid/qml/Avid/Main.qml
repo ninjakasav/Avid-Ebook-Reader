@@ -20,7 +20,8 @@ Window {
     minimumHeight: 600
     visible: true
     title: page === "gallery" ? qsTr("Components — Avid")
-                              : qsTr("%1 — Avid").arg(Backend.app.current.title ?? qsTr("Library"))
+                              : qsTr("%1 — Avid").arg(Backend.app.reader.active ? Backend.app.reader.title
+                                                       : (Backend.app.current.title ?? qsTr("Library")))
 
     onSidebarCollapsedChanged: Backend.app.setSetting("sidebar.collapsed", sidebarCollapsed ? "true" : "false")
     color: Theme.bgWindow
@@ -47,6 +48,7 @@ Window {
             id: sidebarHost
 
             objectName: "sidebarHost"
+            visible: !Backend.app.reader.active
 
             width: appWindow.sidebarCollapsed ? Theme.railWidth : Theme.sidebarWidth
             height: parent.height
@@ -87,7 +89,18 @@ Window {
             anchors.left: sidebarHost.right
             anchors.right: parent.right
             height: parent.height
+            visible: !Backend.app.reader.active
             sourceComponent: appWindow.page === "gallery" ? galleryPage : libraryPage
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: Backend.app.reader.active
+            z: 10
+            sourceComponent: ReaderView {
+                onFullScreenRequested: appWindow.visibility === Window.FullScreen
+                    ? appWindow.showNormal() : appWindow.showFullScreen()
+            }
         }
     }
 

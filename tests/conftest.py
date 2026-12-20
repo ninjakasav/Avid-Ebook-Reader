@@ -11,6 +11,11 @@ sys.path.insert(0, str(ROOT))
 
 import pytest  # noqa: E402
 
+from avid.app import prepare_web_engine  # noqa: E402
+
+# The avid:// scheme and WebEngine set-up must precede pytest-qt's QApplication.
+prepare_web_engine()
+
 
 @pytest.fixture(autouse=True)
 def _isolated_data(tmp_path, monkeypatch):

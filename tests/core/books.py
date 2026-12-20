@@ -1,4 +1,5 @@
-"""Small generated books for tests: EPUB 2/3, FB2, CBZ, PDF, plus broken ones."""
+"""Small generated books for tests: EPUB 2/3, FB2, CBZ, plus broken ones and a PDF
+(which Avid does not read)."""
 
 from __future__ import annotations
 
@@ -168,44 +169,4 @@ def make_zip_bomb(path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.writestr("META-INF/container.xml", b"\0" * (80 * 1024 * 1024))
-    return path
-
-
-def make_text_pdf(path: Path, title: str = "Report", fonts: tuple[str, ...] = ()) -> Path:
-    """A PDF whose text uses non-embedded fonts, so pdfium has to find substitutes.
-
-    That substitution scans the system fonts through a process-wide cache, which is
-    what crashed when two scanner threads rendered PDFs at once.
-    """
-    fonts = fonts or ("Garamond", "Futura-Bold", "Optima", "Palatino-Italic")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    objects: list[bytes] = []
-    font_refs = " ".join(f"/F{i} {5 + i} 0 R" for i in range(len(fonts)))
-    content = b"".join(
-        f"BT /F{i} 18 Tf 40 {700 - 40 * i} Td ({title} in {name}) Tj ET\n".encode()
-        for i, name in enumerate(fonts)
-    )
-    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
-    objects.append(b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-    objects.append(
-        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
-        f"/Resources << /Font << {font_refs} >> >> >>".encode()
-    )
-    objects.append(b"<< /Length %d >>\nstream\n" % len(content) + content + b"endstream")
-    for name in fonts:
-        objects.append(f"<< /Type /Font /Subtype /TrueType /BaseFont /{name} >>".encode())
-    objects.append(f"<< /Title ({title}) /Author (Test Author) >>".encode())
-    info_id = len(objects)
-
-    out = bytearray(b"%PDF-1.4\n")
-    offsets = []
-    for number, body in enumerate(objects, start=1):
-        offsets.append(len(out))
-        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
-    xref = len(out)
-    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
-    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
-    out += b"trailer\n<< /Size %d /Root 1 0 R /Info %d 0 R >>\n" % (len(objects) + 1, info_id)
-    out += b"startxref\n%d\n%%%%EOF\n" % xref
-    path.write_bytes(bytes(out))
     return path

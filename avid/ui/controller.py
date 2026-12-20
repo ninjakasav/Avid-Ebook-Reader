@@ -36,6 +36,7 @@ from avid.ui.models import (
     LibraryListModel,
     ShelfListModel,
 )
+from avid.ui.reader import ReaderController
 
 PALETTE_SIZE = 17
 WATCH_DEBOUNCE_MS = 2000
@@ -48,7 +49,6 @@ FORMAT_LABELS = {
     "azw3": "AZW3",
     "mobi": "MOBI",
     "fb2": "FB2",
-    "pdf": "PDF",
     "cbz": "CBZ",
 }
 SHELF_LABELS = {"folders": "Folder", "series": "Series", "tags": "Genre", "none": ""}
@@ -144,6 +144,9 @@ class AppController(QObject):
         self._books = BookListModel(self)
         self._continue = ContinueReadingModel(self)
         self._rows = BookRowsModel(self)
+        self._reader = ReaderController(db, self)
+        self._reader.closed.connect(self._reader_closed)
+        self._reader.changed.connect(self._reader_changed)
         self._columns = 5
         self._groups: list = []
         self._works: list[dict[str, Any]] = []  # the current library or shelf, unfiltered
@@ -158,6 +161,7 @@ class AppController(QObject):
         self._rescan_after: set[int] = set()
         self._last_live_refresh = 0.0
         self._check_token = 0
+        self._reader_listed = False
         self._watch_pending: set[int] = set()
         self._watch_timer = QTimer(self, singleShot=True, interval=WATCH_DEBOUNCE_MS)
         self._watch_timer.timeout.connect(self._flush_watch)
@@ -193,6 +197,9 @@ class AppController(QObject):
 
     def _get_continue(self) -> ContinueReadingModel:
         return self._continue
+
+    def _get_reader(self) -> ReaderController:
+        return self._reader
 
     def _get_library_id(self) -> int:
         return self._library_id
@@ -239,6 +246,7 @@ class AppController(QObject):
     continueReading: ContinueReadingModel = Property(QObject, _get_continue, constant=True)  # type: ignore
     # The grouped view: a header row per group, then rows of up to `columns` books.
     bookRows: BookRowsModel = Property(QObject, _get_rows, constant=True)  # type: ignore
+    reader: ReaderController = Property(QObject, _get_reader, constant=True)  # type: ignore
     currentLibraryId: int = Property(int, _get_library_id, notify=currentChanged)  # type: ignore
     currentShelf: str = Property(str, _get_shelf, notify=currentChanged)  # type: ignore
     current: dict[str, Any] = Property(dict, _get_current, notify=currentChanged)  # type: ignore
@@ -723,6 +731,23 @@ class AppController(QObject):
             }
             for b in self.store.continue_reading()
         )
+
+    # -- reader --------------------------------------------------------------------------
+
+    @Slot(int, result=bool)
+    def openBook(self, book_id: int) -> bool:
+        return self._reader.openBook(book_id)
+
+    def _reader_changed(self) -> None:
+        if self._reader.active and not self._reader_listed:
+            self._reader_listed = True
+            self._reload_continue()
+
+    def _reader_closed(self, _book_id: int) -> None:
+        self._reader_listed = False
+        self._reload_books()
+        self._reload_continue()
+        self._reload_libraries()
 
     def reload_all(self) -> None:
         self._reload_libraries()

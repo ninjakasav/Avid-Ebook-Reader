@@ -50,7 +50,7 @@ Item {
 
         Text {
             Layout.fillWidth: true
-            text: qsTr("A library is one folder of books. Avid reads EPUB, MOBI, AZW3, FB2, CBZ and PDF, and never moves or changes your files.")
+            text: qsTr("A library is one folder of books. Avid reads EPUB, KEPUB, MOBI, AZW3, FB2 and CBZ, and never moves or changes your files.")
             font: Theme.fontUiNote
             lineHeightMode: Text.FixedHeight
             lineHeight: Math.round(Theme.fontUiNote.pixelSize * Theme.fontUiNoteLineHeight)

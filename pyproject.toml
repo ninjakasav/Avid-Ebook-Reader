@@ -8,7 +8,6 @@ license = "GPL-3.0-or-later"
 dependencies = [
     "PySide6>=6.12,<6.13",
     "Pillow>=11",
-    "pypdfium2>=4.30",
     "watchdog>=6",
 ]
 

@@ -5,6 +5,15 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow
 from avid import app as avid_app
 from tools import demo_library
 
+# Qt WebEngine probes the GPU when it starts; on the offscreen test platform that
+# prints these, whatever the page. Anything else is a real warning.
+ENVIRONMENT_NOISE = (
+    "does not support createPlatformVulkanInstance",
+    "QVulkanInstance: Failed to initialize Vulkan",
+    "GBM is not supported with the current configuration",
+    "GPUInfo not initialized",
+)
+
 
 @pytest.fixture
 def qml_messages(qapp):
@@ -13,7 +22,7 @@ def qml_messages(qapp):
     messages: list[str] = []
 
     def handler(kind, _context, text):
-        if kind != QtMsgType.QtDebugMsg:
+        if kind != QtMsgType.QtDebugMsg and not any(n in text for n in ENVIRONMENT_NOISE):
             messages.append(text)
 
     previous = qInstallMessageHandler(handler)

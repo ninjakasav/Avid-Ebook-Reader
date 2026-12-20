@@ -15,6 +15,7 @@ from avid import __version__
 from avid.core import paths
 from avid.core.covers import CoverCache
 from avid.core.db import Database
+from avid.ui import web
 from avid.ui.controller import AppController
 from avid.ui.cover_provider import CoverProvider
 from avid.ui.icon_provider import IconProvider
@@ -67,9 +68,37 @@ def create_engine(
         raise RuntimeError("the Avid QML module has no Backend singleton")
     backend.setProperty("app", controller)
     controller.setParent(engine)
+    controller.reader.handler = web_profile()[0]
     engine.setInitialProperties({"startPage": page})
     engine.loadFromModule("Avid", "Main")
     return engine
+
+
+_WEB: tuple[web.AvidSchemeHandler, web.RequestGuard] | None = None
+
+
+def web_profile() -> tuple[web.AvidSchemeHandler, web.RequestGuard]:
+    """The avid:// handler and request guard, installed once on the default profile.
+    WebEngineViews in QML use that profile unless told otherwise."""
+    global _WEB
+    if _WEB is None:
+        from PySide6.QtWebEngineQuick import QQuickWebEngineProfile
+
+        profile = QQuickWebEngineProfile.defaultProfile()
+        profile.setHttpCacheType(QQuickWebEngineProfile.HttpCacheType.MemoryHttpCache)
+        profile.setPersistentCookiesPolicy(
+            QQuickWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies
+        )
+        _WEB = web.install(profile)
+    return _WEB
+
+
+def prepare_web_engine() -> None:
+    """Steps Qt WebEngine needs before the application object exists."""
+    from PySide6.QtWebEngineQuick import QtWebEngineQuick
+
+    web.register_scheme()
+    QtWebEngineQuick.initialize()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -79,10 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"Avid {__version__}")
     args, qt_args = parser.parse_known_args(argv[1:])
 
-    # Qt WebEngine must be initialised before the application object exists.
-    from PySide6.QtWebEngineQuick import QtWebEngineQuick
-
-    QtWebEngineQuick.initialize()
+    prepare_web_engine()
     configure_application()
     app = QGuiApplication([argv[0], *qt_args])
     load_fonts()

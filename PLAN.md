@@ -19,13 +19,11 @@ Out of scope for v1: DRM-protected books, sync between devices, editing metadata
 | Language | Python 3.13+ (3.14 is installed) | Decided |
 | UI | PySide6 ~= 6.12, Qt Quick / QML, Qt Quick Controls (Basic style, fully restyled) | Decided. Basic is the only style that is fully customisable. |
 | Reading view (EPUB, MOBI, AZW3, FB2, CBZ) | Qt WebEngine `WebEngineView` + **foliate-js** (MIT), vendored at a pinned commit | Real HTML/CSS layout, pagination, CFI positions |
-| PDF | **QtPdf** (`QtQuick.Pdf`, part of PySide6) | Better than pdf.js in foliate. No extra dependency. |
 | Database | SQLite through `sqlite3` (stdlib), WAL mode, hand-written migrations | Small schema. No ORM needed. |
 | Parsing XML from books and feeds | `defusedxml` | Books and feeds are untrusted (XXE, entity bombs) |
 | HTTP | `httpx` (sync, run on worker threads) | Streaming downloads, timeouts, Basic auth, easy to test with `respx` |
 | Passwords | `keyring` (Secret Service / KWallet on Linux) | Passwords never stored in the database |
 | Watching folders | `watchdog` | Recursive watching. `QFileSystemWatcher` is not recursive. |
-| PDF metadata and cover | `pypdfium2` (Apache-2.0/BSD) | Fast first-page render for the cover |
 | Tests | `pytest`, `pytest-qt`, `respx` | |
 | Code quality | `ruff`, `pyright`, `qmllint` | |
 
@@ -48,7 +46,7 @@ Fonts bundled with the app (all SIL OFL): **Inter** for the UI and **Merriweathe
 └───────────────▲─────────────────────────────────────────────────────────┘
                 │ plain Python calls; results back as Qt signals
 ┌───────────────┴──────── core (avid/core) · no Qt imports ───────────────┐
-│  db · libraries · scanner · metadata/{epub,fb2,cbz,mobi,pdf} · covers   │
+│  db · libraries · scanner · metadata/{epub,fb2,cbz,mobi} · covers   │
 │  opds/{client,parse_atom,parse_json,auth} · downloads · paths           │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -71,7 +69,7 @@ Avid/
     core/
       db.py  migrations/0001_init.sql
       libraries.py  scanner.py  watcher.py  paths.py
-      metadata/ epub.py fb2.py cbz.py mobi.py pdf.py  __init__.py (dispatch by format)
+      metadata/ epub.py fb2.py cbz.py mobi.py  __init__.py (dispatch by format)
       covers.py            # extract, resize, cache thumbnails
       opds/ client.py atom.py json.py model.py opensearch.py
       downloads.py
@@ -139,7 +137,7 @@ books(id PK, library_id FK, rel_path, format, size, mtime, fingerprint,
       UNIQUE(library_id, rel_path))
   -- index (library_id, shelf_path), (library_id, sort_title), (identifier)
 
-reading_state(book_id PK FK, position TEXT,   -- EPUB CFI, or "page:N" for PDF
+reading_state(book_id PK FK, position TEXT,   -- EPUB CFI
               fraction REAL, last_opened_at, finished BOOL)
 bookmarks(id PK, book_id FK, position, label, created_at)
 
@@ -171,13 +169,13 @@ settings(key PK, value)
 **Adding a library** (frame 07):
 
 1. The folder picker uses `FolderDialog` from `QtQuick.Dialogs`. The name defaults to the folder's name.
-2. Once a folder is picked, a dry-run scan fills in the line "Found 86 books in 14 folders · CBZ, EPUB, PDF". It counts only and does not parse files.
+2. Once a folder is picked, a dry-run scan fills in the line "Found 86 books in 14 folders · CBZ, EPUB, FB2". It counts only and does not parse files.
 3. Validation: reject a folder that is already a library, or that is inside or contains another library. Overlapping libraries would index the same books twice.
 
 **Scanner** (`core/scanner.py`):
 
 - Walks the tree with `os.scandir` and skips hidden folders and `.part` files.
-- Supported extensions: `.epub .kepub .mobi .azw .azw3 .fb2 .fb2.zip .cbz .pdf`.
+- Supported extensions: `.epub .kepub .mobi .azw .azw3 .fb2 .fb2.zip .cbz`. PDF is not supported (dropped 2026-12-20).
 - Each pass diffs disk against the database: new files are added; files with a changed size or mtime are re-extracted; files that are gone are marked `missing`, and are deleted only after a scan that has the library root reachable. Then the move detection from section 4 runs.
 - Progress is reported as files done / total. It drives the scanning bar on the library row ("Scanning…", frame 13).
 - Files that fail to parse are recorded, not dropped. They raise the "3 files couldn't be read" banner, and Show files lists them.
@@ -190,7 +188,6 @@ settings(key PK, value)
 | FB2 / FB2.zip | `<title-info>` | `<coverpage>` binary |
 | CBZ | `ComicInfo.xml` if present, else the file name | first image in natural sort order |
 | MOBI / AZW3 | PalmDB + MOBI header + EXTH records 100/503/104 | EXTH 201 cover offset |
-| PDF | `pypdfium2` document info | page 1 rendered at 300 px |
 
 Covers are resized to 2× the card size (336×504), saved as WebP in `QStandardPaths.CacheLocation/covers/<fingerprint>.webp`, and served to QML through a `QQuickImageProvider` at `image://covers/<cover_key>`.
 
@@ -226,10 +223,6 @@ Covers are resized to 2× the card size (336×504), saved as WebP in `QStandardP
 - **Progress.** On `relocated`, Avid writes `reading_state` on a short debounce (1 s) and again on close. "Continue reading" in the sidebar lists the 2 most recently opened books that are not finished.
 - **Toolbar** (frame 04): page field, bookmarks, theme, zoom, fonts. **Bottom bar:** position text, progress track with chapter markers, current chapter.
 - **Keyboard:** ←/→ and PgUp/PgDn turn pages, Home/End, `Ctrl+B` adds a bookmark, `Ctrl+=`/`Ctrl+-` change the font size, `F11` goes full screen, `Esc` returns to the library.
-
-### PDF: `PdfReaderView.qml`
-
-Uses `PdfMultiPageView` (continuous) or `PdfPageView` (single or two-page, two `PdfPageView`s side by side). The toolbar and bottom bar are the same as for other books. The position is stored as `page:N`. This avoids pdf.js entirely.
 
 ---
 
@@ -269,7 +262,7 @@ Publication(id, title, authors, summary, cover_url, thumb_url, language, identif
 |---|---|
 | `…/acquisition/open-access` or plain `…/acquisition` with a supported format | **Download** |
 | Only `buy`, `borrow`, `subscribe`, or a `…/indirectAcquisition` to `application/vnd.adobe.adept+xml` (DRM) | **Purchase only** (Unavailable variant); opens the link in the browser |
-| Several formats | EPUB > KEPUB > AZW3 > MOBI > FB2 > PDF > CBZ |
+| Several formats | EPUB > KEPUB > AZW3 > MOBI > FB2 > CBZ |
 
 **Covers** in catalog views go through the same image provider with a separate HTTP cache (`image://opds/<catalog>/<hash>`). They are fetched with the catalog's auth.
 
@@ -282,7 +275,7 @@ Publication(id, title, authors, summary, cover_url, thumb_url, language, identif
 1. **Queue.** The Download button resolves the library from the "Save to" menu (default: the library last used). Its destination is `<library>/OPDS/<catalog name>/<Author> - <Title>.<ext>`, so it shows up as an "OPDS › Standard Ebooks" shelf, as in the Done row of frame 12.
 2. **Filename safety.** The name is built only from metadata, never from `Content-Disposition`. It is sanitised: no separators, no `..`, no control characters, length capped. A suffix ` (2)` is added on collision. The final path is checked to sit inside the library root.
 3. **Stream.** The response streams into `<dest>.part`, with progress signals throttled to 10 Hz (`4.2 of 6.8 MB`). A failure leaves a failed row with the HTTP status or exception text ("Failed · server returned 404"). Retry resumes with `Range` when the server allows it.
-4. **Verify, then index.** Check the content type and magic bytes (a zip for EPUB/CBZ, `%PDF`, the BOOKMOBI header). Rename `.part` to the final name, then index that single file at once, so it appears in the library without a full rescan. The catalog card changes to "In library".
+4. **Verify, then index.** Check the content type and magic bytes (a zip for EPUB/CBZ, the BOOKMOBI header). Rename `.part` to the final name, then index that single file at once, so it appears in the library without a full rescan. The catalog card changes to "In library".
 5. **On restart,** `active` rows go back to `queued`. Cancel deletes the `.part` file.
 
 The **downloads popover** (frame 12) binds to `DownloadModel`. The footer button shows a dot while anything is queued, active or failed. "Clear finished" removes rows that are done or cancelled.
@@ -312,7 +305,7 @@ Each milestone ends with a working app and with its design frames reproduced. Do
 - **Done when:** the gallery matches the Forms and Catalog & downloads sections of the Components page.
 
 ### M1 · Libraries (1–1.5 weeks) — done 2026-12-20
-- `db.py` + migration 0001, scanner, EPUB/FB2/CBZ/PDF metadata, cover cache and image provider. MOBI/AZW3 metadata in M5.
+- `db.py` + migration 0001, scanner, EPUB/FB2/CBZ metadata, cover cache and image provider. MOBI/AZW3 metadata in M5.
 - LibraryModel, ShelfTreeModel, BookModel. Sidebar LIBRARIES section with the shelf tree. Book grid (GridView, `BookCard` with Opened/Unread/Hover and the dog-ear).
 - Add-library dialog with dry-run count. Remove library, which removes the index only and never the files.
 - Empty state (frame 08), offline detection and banner (frame 09), scanning row, "files couldn't be read" banner.
@@ -326,8 +319,24 @@ Each milestone ends with a working app and with its design frames reproduced. Do
 ### M2 · Reader (1.5–2 weeks)
 - Vendor foliate-js at a pinned commit, plus `reader.html`/`reader.js`/`reader.css`, the scheme handler, the request interceptor and the web channel.
 - Two-page, single-page and continuous modes. Toolbar, bottom bar with chapter markers, page field, keyboard shortcuts.
-- Reading state, Continue reading, bookmarks, theme and font popovers. PDF through QtPdf.
+- Reading state, Continue reading, bookmarks, theme and font popovers.
 - **Done when:** frames 04, 05 and 06 match. Position is restored to the same page after a restart. A book with remote images and `<script>` makes no network request (checked in the request log).
+
+**As built (2026-12-20):** foliate-js is vendored at 78914ae (`tools/vendor_foliate.sh`); the done-when checks pass in tests (`tests/ui/test_reader_page.py`). Notes:
+
+- `avid://` is registered as a secure scheme with fetch allowed, but *not* as a local scheme: with file access off, Chromium gives local-scheme pages an opaque origin and refuses foliate's `blob:` section frames. Remote loads are stopped twice: the host page's content security policy (inherited by the `blob:` frames; it is also what stops a book's scripts, since foliate sandboxes sections with `allow-scripts`) and `RequestGuard`. The network test fails if either is removed.
+- The host page and book frames share `color-scheme: normal`; when they differ, Chromium paints the frames opaque.
+- All three layouts depart from frames 04–06 at the user's request (2026-12-20): no paper sheets or peel. The reading area is one seamless surface in the page colour; two-page is two columns, single page one column with page breaks, continuous one scrolling column. Book documents stay transparent.
+- Column width is a reader setting (Text popover, 440–1200 px of text, default 720); in two-column layout each column is at most that wide. Book content is held inside the column (wide blocks, images, tables and `pre` shrink or wrap).
+- Paged layouts do not slide between pages: a turn fades the book out and in (about 70 ms each way).
+- In continuous layout foliate shows one section at a time, so the wheel at a section's end moves on to the next one.
+- Full-height page-turn strips down both edges (36 px, a shade darker than the page), in every layout; the book is laid out between them. Not in the design.
+- "Pages" are foliate's locations (about 1,500 characters each), stable across window sizes and fonts.
+- Bookmarks store a CFI and the fraction (migration 0004) and are named "Chapter · Page N"; the page reports which bookmark falls inside the visible range.
+- The book's own fonts are the default; Merriweather and Inter are choices.
+- No PDF (dropped 2026-12-20: Avid is for OPDS and EPUB/KEPUB). The scanner skips PDFs.
+- Themes: Paper (the design's paper/ink tokens; a test keeps them in step), White, Sepia, Night, OLED (true black, grey ink, lighter turn strips), and editor-inspired ones: Catppuccin Latte and Mocha, Ayu Light/Dark/Mirage, Night Owl, Dracula, Tokyo Night, One Dark, and Solarized (light and dark). The picker groups them as light and dark. A test checks every theme's ink against its page (WCAG 4.5:1) and links at 3:1; Ayu Light's link blue is darkened for that. The popovers, the back button and the contents list (click the chapter name) are not in the design.
+- MOBI/AZW3 titles now come from the MOBI header's full name (scanner version 5) rather than the PalmDB name, which Calibre fills with an ID.
 
 ### M3 · OPDS browsing (1–1.5 weeks)
 - Atom and JSON parsers with fixture feeds (Standard Ebooks, Project Gutenberg, Calibre content server, Kavita, Komga), recorded once and kept in `tests/fixtures/feeds/`.
@@ -349,7 +358,7 @@ Rough total: **6–9 weeks** for one developer.
 
 ## 11. Testing
 
-- **core.** Unit tests on fixture books (small EPUB2/EPUB3/FB2/CBZ/PDF/MOBI files, including broken ones and a zip bomb) and fixture feeds. `respx` mocks HTTP, and the download tests use a local test server for Range and resume.
+- **core.** Unit tests on fixture books (small EPUB2/EPUB3/FB2/CBZ/MOBI files, including broken ones and a zip bomb) and fixture feeds. `respx` mocks HTTP, and the download tests use a local test server for Range and resume.
 - **ui.** `pytest-qt` tests for the models (row counts, roles, signals) and the controllers.
 - **QML.** `qmltestrunner` for component logic. Screenshot comparisons of the gallery and key screens against PNGs exported from the design file, with a tolerance; they are a review aid, not a hard gate.
 - **Performance.** A generated 10,000-book library, with a test that fails if scan time or grid scroll frame time goes past its budget.
@@ -365,7 +374,7 @@ Rough total: **6–9 weeks** for one developer.
 | PySide6 from PyPI vs Arch packages | The system package is 6.12.1. PyPI wheels bundle their own Qt. | Use a project venv with PyPI wheels, for the same Qt everywhere and in Flatpak |
 | DRM books | Can't be opened | Shown as "Purchase only". Never downloaded as broken files. |
 | Basic auth over http | Credentials sent in clear text | Allowed for local hosts with a warning; for public hosts, require confirmation |
-| Very large CBZ / PDF | Memory use | Stream zip members; QtPdf renders on demand |
+| Very large CBZ | Memory use | Stream zip members |
 
 ---
 
