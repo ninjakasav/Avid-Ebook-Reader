@@ -1,0 +1,201 @@
+import os
+import shutil
+import threading
+
+import pytest
+
+from avid.core.covers import CoverCache
+from avid.core.db import Database
+from avid.core.libraries import LibraryStore
+from avid.core.scanner import Scanner, dry_run, fingerprint, sort_title, walk
+from tests.core import books
+
+
+@pytest.fixture
+def env(tmp_path):
+    db = Database(tmp_path / "avid.sqlite3")
+    covers = CoverCache(tmp_path / "covers")
+    root = tmp_path / "Books"
+    root.mkdir()
+    yield db, LibraryStore(db), Scanner(db, covers, workers=2), covers, root
+    db.close()
+
+
+def populate(root):
+    books.make_epub(root / "Fiction" / "Science Fiction" / "lhod.epub", cover=books.jpeg())
+    books.make_epub(
+        root / "Fiction" / "Literary" / "piranesi.epub",
+        title="Piranesi",
+        authors=("Susanna Clarke",),
+        identifier="urn:uuid:2",
+    )
+    books.make_fb2(root / "Fiction" / "solaris.fb2", cover=books.jpeg())
+    books.make_cbz(root / "Comics" / "saga-01.cbz")
+    books.make_pdf(root / "calvino.pdf")
+    (root / "notes.txt").write_text("not a book")
+    (root / ".hidden").mkdir()
+    books.make_epub(root / ".hidden" / "secret.epub")
+    (root / "partial.epub.part").write_bytes(b"x")
+    (root / "broken.epub").write_bytes(b"PK\x03\x04 broken")
+
+
+def test_walk_skips_hidden_partial_and_non_books(env):
+    *_, root = env
+    populate(root)
+    found = sorted(f.rel_path for f in walk(str(root)))
+    assert found == [
+        "Comics/saga-01.cbz",
+        "Fiction/Literary/piranesi.epub",
+        "Fiction/Science Fiction/lhod.epub",
+        "Fiction/solaris.fb2",
+        "broken.epub",
+        "calvino.pdf",
+    ]
+
+
+def test_dry_run_counts_without_parsing(env):
+    *_, root = env
+    populate(root)
+    result = dry_run(str(root))
+    assert (result.books, result.folders) == (6, 5)
+    assert result.summary == "Found 6 books in 5 folders · CBZ, EPUB, FB2, PDF"
+
+
+def test_first_scan_indexes_books_shelves_covers_and_errors(env):
+    _, store, scanner, covers, root = env
+    populate(root)
+    lib = store.add(root)
+    seen = []
+    result = scanner.scan(lib.id, progress=lambda done, total: seen.append((done, total)))
+    assert (result.added, result.errors) == (5, 1)
+    assert seen[-1] == (6, 6)
+    assert store.scan_errors(lib.id)[0][0] == "broken.epub"
+    assert store.get(lib.id).status == "ready"
+
+    tree = store.shelves(lib.id)
+    assert tree.count == 5
+    flat = {s.path: s.count for s, _ in tree.walk()}
+    assert flat == {
+        "": 5,
+        "Comics": 1,
+        "Fiction": 3,
+        "Fiction/Literary": 1,
+        "Fiction/Science Fiction": 1,
+    }
+
+    titles = [b["title"] for b in store.books(lib.id, "Fiction")]
+    assert titles == ["Left Hand of Darkness", "Piranesi", "Solaris"]
+    lhod = next(b for b in store.books(lib.id) if b["title"] == "Left Hand of Darkness")
+    assert lhod["cover_key"] and covers.has(lhod["cover_key"])
+    piranesi = next(b for b in store.books(lib.id) if b["title"] == "Piranesi")
+    assert piranesi["cover_key"] is None  # no cover: QML draws the generated one
+
+
+def test_rescan_without_changes_does_nothing(env):
+    _, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    scanner.scan(lib.id)
+    result = scanner.scan(lib.id)
+    assert (result.added, result.updated, result.removed, result.unchanged) == (0, 0, 0, 5)
+    assert result.errors == 1  # the broken file is not retried until it changes
+
+
+def test_renamed_folder_keeps_reading_progress(env):
+    _, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    scanner.scan(lib.id)
+    book = next(b for b in store.books(lib.id) if b["title"] == "Piranesi")
+    store.set_progress(book["id"], 0.41)
+
+    os.rename(root / "Fiction" / "Literary", root / "Fiction" / "Literature")
+    result = scanner.scan(lib.id)
+    assert (result.moved, result.added, result.removed) == (1, 0, 0)
+    moved = next(b for b in store.books(lib.id) if b["title"] == "Piranesi")
+    assert moved["id"] == book["id"]
+    assert moved["fraction"] == pytest.approx(0.41)
+    assert store.books(lib.id, "Fiction/Literature")[0]["id"] == book["id"]
+
+
+def test_changed_and_deleted_files(env):
+    _, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    scanner.scan(lib.id)
+    books.make_epub(
+        root / "Fiction" / "Literary" / "piranesi.epub",
+        title="Piranesi (2nd ed.)",
+        authors=("Susanna Clarke",),
+        identifier="urn:uuid:2",
+        body="longer text",
+    )
+    os.utime(root / "Fiction" / "Literary" / "piranesi.epub", (1, 1))
+    (root / "calvino.pdf").unlink()
+    (root / "broken.epub").unlink()
+    result = scanner.scan(lib.id)
+    assert (result.updated, result.removed, result.errors) == (1, 1, 0)
+    assert "Piranesi (2nd ed.)" in [b["title"] for b in store.books(lib.id)]
+
+
+def test_unreachable_root_marks_library_offline_and_keeps_books(env):
+    _, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    scanner.scan(lib.id)
+    shutil.rmtree(root)
+    result = scanner.scan(lib.id)
+    assert result.offline
+    assert store.get(lib.id).status == "offline"
+    assert len(store.books(lib.id)) == 5
+
+
+def test_empty_mount_point_counts_as_offline(env):
+    _, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    scanner.scan(lib.id)
+    for child in root.iterdir():
+        shutil.rmtree(child) if child.is_dir() else child.unlink()
+    assert scanner.scan(lib.id).offline
+    assert len(store.books(lib.id)) == 5
+
+
+def test_cancel_stops_the_scan(env):
+    _, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    cancel = threading.Event()
+    cancel.set()
+    result = scanner.scan(lib.id, cancel=cancel)
+    assert result.cancelled
+    assert store.get(lib.id).status == "ready"
+
+
+def test_fingerprint_depends_on_content_not_name(tmp_path):
+    a = tmp_path / "a.bin"
+    a.write_bytes(os.urandom(300_000))
+    b = tmp_path / "b.bin"
+    b.write_bytes(a.read_bytes())
+    assert fingerprint(str(a), 300_000) == fingerprint(str(b), 300_000)
+    b.write_bytes(a.read_bytes()[:-1] + b"!")
+    assert fingerprint(str(a), 300_000) != fingerprint(str(b), 300_000)
+
+
+def test_sort_title():
+    assert sort_title("The Sea, The Sea") == "sea, the sea"
+    assert sort_title("A") == "a"
+    assert sort_title("Anathem") == "anathem"
+
+
+def test_failed_files_are_retried_after_a_scanner_upgrade(env):
+    db, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    scanner.scan(lib.id)
+    assert scanner.scan(lib.id).errors == 1
+    db.set_setting(f"scanner.version.{lib.id}", "old")
+    result = scanner.scan(lib.id)
+    assert result.errors == 1  # retried, and still broken
+    assert result.updated == 5  # every book was read again
+    assert db.get_setting(f"scanner.version.{lib.id}") != "old"

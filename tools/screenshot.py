@@ -19,6 +19,7 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from avid import app as avid_app
+from tools import demo_library
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,16 +29,30 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--collapsed", action="store_true", help="collapse the sidebar to the rail")
     ap.add_argument("--scroll", type=float, default=0, help="gallery scroll offset")
     ap.add_argument("--dialog", action="store_true", help="gallery: open the sample dialog")
+    ap.add_argument(
+        "--demo",
+        choices=demo_library.SCENARIOS,
+        default="library",
+        help="demo data set to show (built in a scratch folder)",
+    )
+    ap.add_argument(
+        "--demo-dir", type=Path, default=Path(__file__).resolve().parent.parent / "build" / "demo"
+    )
+    ap.add_argument("--add-dialog", action="store_true", help="open the Add library dialog")
     ap.add_argument("-o", "--output", type=Path, required=True)
     args = ap.parse_args(argv)
 
+    library_id = demo_library.build(args.demo_dir, args.demo)
     avid_app.configure_application()
     app = QGuiApplication([sys.argv[0]])
     avid_app.load_fonts()
     font = QFont("Inter")
     font.setPixelSize(13)
+    font.setWeight(QFont.Weight.Medium)  # as UI/Body in the design
     app.setFont(font)
-    engine = avid_app.create_engine(args.page)
+    controller = avid_app.create_controller(watch=False)
+    controller.selectLibrary(library_id)
+    engine = avid_app.create_engine(args.page, controller)
     roots = engine.rootObjects()
     if not roots:
         return 1
@@ -59,6 +74,12 @@ def main(argv: list[str] | None = None) -> int:
         dialog = window.findChild(QObject, "sampleDialog")
         if dialog is not None:
             QMetaObject.invokeMethod(dialog, "open")
+
+    if args.add_dialog:
+        dialog = window.findChild(QObject, "addLibraryDialog")
+        if dialog is not None:
+            QMetaObject.invokeMethod(dialog, "open")
+            controller.checkFolder(str(args.demo_dir / "Books"))
 
     def grab() -> None:
         image = window.grabWindow()

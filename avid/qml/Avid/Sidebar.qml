@@ -1,18 +1,32 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
-// The expanded sidebar (frame 01). In M0 it is the empty shell: wordmark,
-// Continue reading, the Libraries and Catalogs headers, and the footer.
+// The expanded sidebar (frame 01): wordmark, Continue reading, the library list
+// with the selected library's shelves, the Catalogs header and the footer.
 Rectangle {
     id: root
+
+    readonly property var app: Backend.app
+    property bool shelvesOpen: true
 
     signal collapseRequested
     signal addLibraryRequested
     signal addCatalogRequested
-    signal refreshRequested
     signal downloadsRequested
+    signal removeLibraryRequested(int libraryId, string name)
 
     implicitWidth: Theme.sidebarWidth
     color: Theme.bgSurface
+
+    Connections {
+        target: root.app
+
+        function onCurrentChanged() {
+            if (root.app.currentShelf === "")
+                root.shelvesOpen = true
+        }
+    }
 
     Rectangle {
         anchors.right: parent.right
@@ -39,10 +53,32 @@ Rectangle {
         renderType: Text.NativeRendering
     }
 
+    Column {
+        x: Theme.space4
+        y: 96
+        spacing: Theme.space2
+
+        Repeater {
+            model: root.app.continueReading
+
+            ContinueReadingItem {
+                required property int index
+                required title
+                required authors
+                required coverSource
+                required paletteIndex
+                required fraction
+
+                selected: index === 0
+            }
+        }
+    }
+
     Text {
         x: Theme.space6
         y: 100
         width: parent.width - 2 * Theme.space6
+        visible: root.app.continueReading.count === 0
         text: qsTr("Books you open will appear here.")
         font: Theme.fontUiSmall
         color: Theme.textMuted
@@ -58,25 +94,158 @@ Rectangle {
         color: Theme.borderDefault
     }
 
-    Column {
+    Flickable {
+        id: nav
+
         x: Theme.space4
         y: 264
         width: parent.width - 2 * Theme.space4
+        height: parent.height - y - Theme.sidebarFooterHeight - Theme.space2
+        contentHeight: navColumn.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
-        SectionHeader {
-            width: parent.width
-            label: qsTr("LIBRARIES")
-            actionToolTip: qsTr("Add library")
-            onActionClicked: root.addLibraryRequested()
+        ScrollBar.vertical: ScrollBar {}
+
+        Column {
+            id: navColumn
+
+            width: nav.width
+
+            SectionHeader {
+                width: parent.width
+                label: qsTr("LIBRARIES")
+                actionToolTip: qsTr("Add library")
+                onActionClicked: root.addLibraryRequested()
+            }
+
+            Repeater {
+                model: root.app.libraries
+
+                Column {
+                    id: libraryItem
+
+                    required property int libraryId
+                    required property string name
+                    required property string status
+                    required property int bookCount
+                    required property bool useShelves
+                    required property int scanDone
+                    required property int scanTotal
+
+                    readonly property bool isCurrent: libraryId === root.app.currentLibraryId
+                    readonly property bool showShelves: isCurrent && root.shelvesOpen && root.app.shelves.count > 0
+
+                    width: navColumn.width
+
+                    LibraryRow {
+                        id: libraryRow
+
+                        width: parent.width
+                        name: libraryItem.name
+                        status: libraryItem.status
+                        count: libraryItem.bookCount
+                        scanDone: libraryItem.scanDone
+                        scanTotal: libraryItem.scanTotal
+                        selected: libraryItem.isCurrent && root.app.currentShelf === ""
+                        expandable: libraryItem.useShelves && (!libraryItem.isCurrent || root.app.shelves.count > 0)
+                        expanded: libraryItem.showShelves
+                        onClicked: root.app.selectLibrary(libraryItem.libraryId)
+                        onToggled: {
+                            if (libraryItem.isCurrent)
+                                root.shelvesOpen = !root.shelvesOpen
+                            else
+                                root.app.selectLibrary(libraryItem.libraryId)
+                        }
+                        onRightClicked: (x, y) => {
+                            libraryMenu.libraryId = libraryItem.libraryId
+                            libraryMenu.libraryName = libraryItem.name
+                            libraryMenu.popup(libraryRow, x, y)
+                        }
+                    }
+
+                    Item {
+                        visible: libraryItem.showShelves
+                        width: parent.width
+                        height: visible ? shelfColumn.height : 0
+
+                        Rectangle {
+                            x: 32
+                            width: 1
+                            height: parent.height
+                            color: Theme.borderDefault
+                        }
+
+                        Column {
+                            id: shelfColumn
+
+                            x: 32
+                            width: parent.width - 32
+
+                            Repeater {
+                                model: libraryItem.isCurrent ? root.app.shelves : null
+
+                                ShelfRow {
+                                    required property string path
+                                    required name
+                                    required count
+                                    required depth
+                                    required hasChildren
+                                    required expanded
+
+                                    width: shelfColumn.width
+                                    selected: path === root.app.currentShelf
+                                    onClicked: root.app.selectShelf(path)
+                                    onToggled: root.app.toggleShelf(path)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Item {
+                width: parent.width
+                height: 32
+
+                Rectangle {
+                    x: 8
+                    y: 15
+                    width: parent.width - 16
+                    height: 1
+                    color: Theme.borderDefault
+                }
+            }
+
+            SectionHeader {
+                width: parent.width
+                label: qsTr("CATALOGS")
+                actionToolTip: qsTr("Add catalog")
+                onActionClicked: root.addCatalogRequested()
+            }
+        }
+    }
+
+    Menu {
+        id: libraryMenu
+
+        property int libraryId: -1
+        property string libraryName
+
+        MenuItem {
+            text: qsTr("Rescan")
+            onTriggered: root.app.rescan(libraryMenu.libraryId)
         }
 
-        Item { width: 1; height: Theme.space8 }
+        MenuItem {
+            text: qsTr("Open folder")
+            onTriggered: root.app.openFolder(libraryMenu.libraryId)
+        }
 
-        SectionHeader {
-            width: parent.width
-            label: qsTr("CATALOGS")
-            actionToolTip: qsTr("Add catalog")
-            onActionClicked: root.addCatalogRequested()
+        MenuItem {
+            text: qsTr("Remove library…")
+            destructive: true
+            onTriggered: root.removeLibraryRequested(libraryMenu.libraryId, libraryMenu.libraryName)
         }
     }
 
@@ -112,7 +281,7 @@ Rectangle {
             IconButton {
                 iconName: "refresh"
                 toolTip: qsTr("Rescan libraries")
-                onClicked: root.refreshRequested()
+                onClicked: root.app.rescanAll()
             }
         }
 

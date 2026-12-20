@@ -21,6 +21,7 @@ OUT = ROOT / "avid" / "assets" / "fonts"
 # (source file, family, style name, axis locations)
 INSTANCES = [
     ("InterVariable.ttf", "Inter", "Regular", {"wght": 400, "slnt": 0}),
+    ("InterVariable.ttf", "Inter", "Medium", {"wght": 500, "slnt": 0}),
     ("InterVariable.ttf", "Inter", "SemiBold", {"wght": 600, "slnt": 0}),
     ("InterVariable.ttf", "Inter", "Bold", {"wght": 700, "slnt": 0}),
     (
@@ -43,7 +44,7 @@ INSTANCES = [
     ),
 ]
 
-WEIGHT_CLASS = {"Regular": 400, "Italic": 400, "SemiBold": 600, "Bold": 700}
+WEIGHT_CLASS = {"Regular": 400, "Italic": 400, "Medium": 500, "SemiBold": 600, "Bold": 700}
 
 
 def set_names(font: TTFont, family: str, style: str) -> None:
