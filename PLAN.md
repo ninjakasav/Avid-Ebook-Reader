@@ -153,6 +153,9 @@ downloads(id PK, catalog_id FK, entry_id, title, url, mime,
           error, created_at, updated_at)
           -- state: queued | active | failed | done | cancelled
 
+scan_errors(library_id FK, rel_path, error, size, mtime)
+          -- files the last scan couldn't read; retried only when size or mtime change
+
 settings(key PK, value)
 ```
 
@@ -308,12 +311,17 @@ Each milestone ends with a working app and with its design frames reproduced. Do
 - Base components: Button, IconButton, TextField, Select, Switch, Banner, Scrim, Dialog, plus a hidden debug gallery page showing each component in every variant (the QML version of the Components page).
 - **Done when:** the gallery matches the Forms and Catalog & downloads sections of the Components page.
 
-### M1 · Libraries (1–1.5 weeks)
+### M1 · Libraries (1–1.5 weeks) — done 2026-12-20
 - `db.py` + migration 0001, scanner, EPUB/FB2/CBZ/PDF metadata, cover cache and image provider. MOBI/AZW3 metadata in M5.
 - LibraryModel, ShelfTreeModel, BookModel. Sidebar LIBRARIES section with the shelf tree. Book grid (GridView, `BookCard` with Opened/Unread/Hover and the dog-ear).
 - Add-library dialog with dry-run count. Remove library, which removes the index only and never the files.
 - Empty state (frame 08), offline detection and banner (frame 09), scanning row, "files couldn't be read" banner.
 - **Done when:** frames 01, 02, 07, 08, 09, the hover and progress states on frame 03, and the library rows on frame 13 match. A 5,000-book test library scans in under 60 s cold and under 5 s warm. Renaming a folder keeps reading progress.
+- **Result:** `tools/bench_scan.py` scans 5,000 EPUBs with covers in 16 s cold and 0.02 s warm (16 cores). `tools/screenshot.py --demo library|empty|offline|errors [--add-dialog]` renders each state from a demo data set for side-by-side checks. QML reaches Python through the `Backend` singleton (`Backend.app`), which `avid/app.py` fills before loading `Main`. MOBI/AZW3 are indexed by their PalmDB name until M5.
+
+**Added after M1 (2026-12-20):** formats of one book are grouped into a *work* (by Calibre uuid, strong identifier, title + author, or same folder and file name) and show once, with their formats under the title. Each library has a preferred format (EPUB by default) and each book an "Open as" override. Shelves come from folders, series (sorted by series number) or genres (from EPUB `dc:subject`, FB2 genres, ComicInfo, PDF keywords; `Fiction/Fantasy` nests), or none, switched without a rescan. Calibre `metadata.opf` and `cover.jpg` sidecars override a file's own metadata. Migration 0002 adds `work_hint`, `work_key`, `book_tags`, `work_formats`, `shelf_source` and `preferred_format`. The reader in M2 opens `books()[...]["format"]`, the chosen file of a work, and stores progress against that file; the card shows the progress of whichever format was read last.
+
+**Grouping and sorting (2026-12-20):** the book grid can be grouped by author (first author, by sort name), series, genre (a book appears in each of its genres) or language (codes like `en`, `eng` and `en-US` merge into one name), with collapsible group headers. It sorts by title, author, series (by series number), or year (newest or oldest first), grouped or not. Both are saved per library (migration 0003: `books.year`, `books.author_sort`, `libraries.group_by`, `libraries.sort_by`). Years come from `dc:date`, FB2 `<date>`/`<year>` and ComicInfo `Year`; Calibre's 0101-01-01 "no date" is ignored.
 
 ### M2 · Reader (1.5–2 weeks)
 - Vendor foliate-js at a pinned commit, plus `reader.html`/`reader.js`/`reader.css`, the scheme handler, the request interceptor and the web channel.

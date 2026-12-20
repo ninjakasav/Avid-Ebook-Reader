@@ -7,3 +7,13 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolated_data(tmp_path, monkeypatch):
+    """Never touch the user's real database or cover cache."""
+    monkeypatch.setenv("AVID_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AVID_CACHE_DIR", str(tmp_path / "cache"))

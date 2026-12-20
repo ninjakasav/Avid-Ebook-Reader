@@ -6,12 +6,17 @@ import argparse
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QObject
 from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
 from avid import __version__
+from avid.core import paths
+from avid.core.covers import CoverCache
+from avid.core.db import Database
+from avid.ui.controller import AppController
+from avid.ui.cover_provider import CoverProvider
 from avid.ui.icon_provider import IconProvider
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -39,13 +44,29 @@ def load_fonts() -> set[str]:
     return families
 
 
-def create_engine(page: str = "library") -> QQmlApplicationEngine:
+def create_controller(watch: bool = True) -> AppController:
+    """The controller over the user's database and cover cache (see avid.core.paths)."""
+    return AppController(
+        Database(paths.database_path()), CoverCache(paths.covers_dir()), watch=watch
+    )
+
+
+def create_engine(
+    page: str = "library", controller: AppController | None = None
+) -> QQmlApplicationEngine:
     """Build the engine and load the main window. Needs a running QGuiApplication."""
     if page not in PAGES:
         raise ValueError(f"unknown page {page!r}")
+    controller = controller or create_controller()
     engine = QQmlApplicationEngine()
     engine.addImportPath(str(QML_DIR))
     engine.addImageProvider("icon", IconProvider(ICONS_DIR))
+    engine.addImageProvider("covers", CoverProvider(controller.scanner.covers.directory))
+    backend = engine.singletonInstance("Avid", "Backend")
+    if not isinstance(backend, QObject):
+        raise RuntimeError("the Avid QML module has no Backend singleton")
+    backend.setProperty("app", controller)
+    controller.setParent(engine)
     engine.setInitialProperties({"startPage": page})
     engine.loadFromModule("Avid", "Main")
     return engine
@@ -67,9 +88,13 @@ def main(argv: list[str] | None = None) -> int:
     load_fonts()
     ui_font = QFont("Inter")
     ui_font.setPixelSize(13)
+    ui_font.setWeight(QFont.Weight.Medium)  # as UI/Body in the design
     app.setFont(ui_font)
 
-    engine = create_engine("gallery" if args.gallery else "library")
+    controller = create_controller()
+    engine = create_engine("gallery" if args.gallery else "library", controller)
     if not engine.rootObjects():
         return 1
+    controller.rescanAll()  # catch up with changes made while Avid was closed
+    app.aboutToQuit.connect(controller.shutdown)
     return app.exec()

@@ -49,7 +49,8 @@ T.Dialog {
             visible: control.note.length > 0
             text: control.note
             font: Theme.fontUiNote
-            lineHeight: Theme.fontUiNoteLineHeight
+            lineHeightMode: Text.FixedHeight
+            lineHeight: Math.round(Theme.fontUiNote.pixelSize * Theme.fontUiNoteLineHeight)
             color: Theme.textSecondary
             wrapMode: Text.Wrap
             renderType: Text.NativeRendering

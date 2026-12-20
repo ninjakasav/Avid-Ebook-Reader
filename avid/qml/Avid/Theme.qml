@@ -41,10 +41,10 @@ QtObject {
     readonly property font fontUiWordmark: Qt.font({ family: "Inter", pixelSize: 13, weight: Font.Bold, letterSpacing: 3 })  // AVID wordmark
     readonly property font fontUiWordmarkCompact: Qt.font({ family: "Inter", pixelSize: 15, weight: Font.Bold })  // Single-letter wordmark in the collapsed rail
     readonly property font fontUiBodyStrong: Qt.font({ family: "Inter", pixelSize: 13, weight: Font.DemiBold })  // Window titles and the active row
-    readonly property font fontUiBody: Qt.font({ family: "Inter", pixelSize: 13, weight: Font.Normal })  // Book captions, list rows, field values
-    readonly property font fontUiSmall: Qt.font({ family: "Inter", pixelSize: 12, weight: Font.Normal })  // Secondary metadata
-    readonly property font fontUiCaption: Qt.font({ family: "Inter", pixelSize: 11, weight: Font.Normal })  // Counts, percentages, status bar text
-    readonly property font fontUiNote: Qt.font({ family: "Inter", pixelSize: 11, weight: Font.Normal })  // Multi-line annotation text
+    readonly property font fontUiBody: Qt.font({ family: "Inter", pixelSize: 13, weight: Font.Medium })  // Book captions, list rows, field values
+    readonly property font fontUiSmall: Qt.font({ family: "Inter", pixelSize: 12, weight: Font.Medium })  // Secondary metadata
+    readonly property font fontUiCaption: Qt.font({ family: "Inter", pixelSize: 11, weight: Font.Medium })  // Counts, percentages, status bar text
+    readonly property font fontUiNote: Qt.font({ family: "Inter", pixelSize: 11, weight: Font.Medium })  // Multi-line annotation text
     readonly property real fontUiNoteLineHeight: 1.5
     readonly property font fontUiOverline: Qt.font({ family: "Inter", pixelSize: 11, weight: Font.DemiBold, letterSpacing: 1.2 })  // Uppercase section labels
     readonly property font fontReadingBody: Qt.font({ family: "Merriweather", pixelSize: 17, weight: Font.Normal })  // Book text in every reading mode

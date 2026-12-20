@@ -1,5 +1,6 @@
 module Avid
 singleton Theme 1.0 Theme.qml
+singleton Backend 1.0 Backend.qml
 Main 1.0 Main.qml
 Gallery 1.0 Gallery.qml
 LibraryPlaceholder 1.0 LibraryPlaceholder.qml
@@ -18,3 +19,18 @@ TitleBar 1.0 TitleBar.qml
 Sidebar 1.0 Sidebar.qml
 SidebarRail 1.0 SidebarRail.qml
 ResizeHandles 1.0 ResizeHandles.qml
+LibraryView 1.0 LibraryView.qml
+BookCover 1.0 BookCover.qml
+BookCard 1.0 BookCard.qml
+SidebarRow 1.0 SidebarRow.qml
+LibraryRow 1.0 LibraryRow.qml
+ShelfRow 1.0 ShelfRow.qml
+ContinueReadingItem 1.0 ContinueReadingItem.qml
+Menu 1.0 Menu.qml
+MenuItem 1.0 MenuItem.qml
+OptionSwitch 1.0 OptionSwitch.qml
+AddLibraryDialog 1.0 AddLibraryDialog.qml
+RemoveLibraryDialog 1.0 RemoveLibraryDialog.qml
+UnreadableFilesDialog 1.0 UnreadableFilesDialog.qml
+TreeChevron 1.0 TreeChevron.qml
+SearchField 1.0 SearchField.qml

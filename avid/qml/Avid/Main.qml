@@ -1,13 +1,14 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Dialogs
 
 Window {
     id: appWindow
 
     required property string startPage   // "library" | "gallery"
     property string page: startPage
-    property bool sidebarCollapsed: false
+    property bool sidebarCollapsed: Backend.app.setting("sidebar.collapsed", "false") === "true"
     property bool useSystemTitleBar: false
 
     readonly property bool frameless: !useSystemTitleBar
@@ -18,7 +19,10 @@ Window {
     minimumWidth: 960
     minimumHeight: 600
     visible: true
-    title: page === "gallery" ? qsTr("Components — Avid") : qsTr("Library — Avid")
+    title: page === "gallery" ? qsTr("Components — Avid")
+                              : qsTr("%1 — Avid").arg(Backend.app.current.title ?? qsTr("Library"))
+
+    onSidebarCollapsedChanged: Backend.app.setSetting("sidebar.collapsed", sidebarCollapsed ? "true" : "false")
     color: Theme.bgWindow
     flags: frameless ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
 
@@ -58,6 +62,8 @@ Window {
                 opacity: appWindow.sidebarCollapsed ? 0 : 1
                 visible: opacity > 0
                 onCollapseRequested: appWindow.sidebarCollapsed = true
+                onAddLibraryRequested: addLibraryDialog.open()
+                onRemoveLibraryRequested: (libraryId, name) => appWindow.confirmRemove(libraryId, name)
 
                 Behavior on opacity {
                     NumberAnimation { duration: Theme.animationDuration }
@@ -88,7 +94,62 @@ Window {
     Component {
         id: libraryPage
 
-        LibraryPlaceholder {}
+        Loader {
+            sourceComponent: Backend.app.libraries.count > 0 ? libraryView : noLibraries
+        }
+    }
+
+    Component {
+        id: noLibraries
+
+        LibraryPlaceholder {
+            onAddLibraryRequested: addLibraryDialog.open()
+        }
+    }
+
+    Component {
+        id: libraryView
+
+        LibraryView {
+            onRemoveRequested: (libraryId, name) => appWindow.confirmRemove(libraryId, name)
+            onLocateRequested: (libraryId) => {
+                locateDialog.libraryId = libraryId
+                locateDialog.open()
+            }
+            onShowFilesRequested: (libraryId) => {
+                unreadableDialog.files = Backend.app.unreadableFiles(libraryId)
+                unreadableDialog.open()
+            }
+        }
+    }
+
+    function confirmRemove(libraryId: int, name: string) {
+        removeDialog.libraryId = libraryId
+        removeDialog.libraryName = name
+        removeDialog.open()
+    }
+
+    AddLibraryDialog {
+        id: addLibraryDialog
+
+        objectName: "addLibraryDialog"
+    }
+
+    RemoveLibraryDialog {
+        id: removeDialog
+    }
+
+    UnreadableFilesDialog {
+        id: unreadableDialog
+    }
+
+    FolderDialog {
+        id: locateDialog
+
+        property int libraryId: -1
+
+        title: qsTr("Locate the library's folder")
+        onAccepted: Backend.app.relocateLibrary(libraryId, selectedFolder.toString())
     }
 
     Component {

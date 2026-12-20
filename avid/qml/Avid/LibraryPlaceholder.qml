@@ -52,7 +52,8 @@ Item {
             Layout.fillWidth: true
             text: qsTr("A library is one folder of books. Avid reads EPUB, MOBI, AZW3, FB2, CBZ and PDF, and never moves or changes your files.")
             font: Theme.fontUiNote
-            lineHeight: Theme.fontUiNoteLineHeight
+            lineHeightMode: Text.FixedHeight
+            lineHeight: Math.round(Theme.fontUiNote.pixelSize * Theme.fontUiNoteLineHeight)
             color: Theme.textSecondary
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
