@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Everything comes from avid://app. Book sections are blob: documents that inherit this
+     policy, so a book's own scripts and any remote image, font or stylesheet are refused
+     before a request is made. RequestGuard (avid/ui/web.py) blocks anything that slips by. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src blob: data:; connect-src 'self' blob: data:; frame-src blob: about:; child-src blob: about:; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Avid reader</title>
+<link rel="stylesheet" href="reader.css">
+<script src="../qwebchannel.js"></script>
+<script type="module" src="reader.js"></script>
+</head>
+<body>
+<div id="stage">
+    <div id="book"></div>
+    <button id="prev" class="turn" type="button" aria-label="Previous page" tabindex="-1">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="next" class="turn" type="button" aria-label="Next page" tabindex="-1">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+</div>
+<div id="message" hidden></div>
+</body>
+</html>

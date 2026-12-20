@@ -222,6 +222,7 @@ Item {
 
             available: !root.offline
             onMenuRequested: (x, y) => root.showBookMenu(card, x, y, card)
+            onActivated: root.app.openBook(card.bookId)
         }
     }
 
@@ -332,13 +333,14 @@ Item {
                         formatsText: modelData.formatsText
                         available: !root.offline
                         onMenuRequested: (x, y) => root.showBookMenu(groupedCard, x, y, groupedCard.modelData)
+                        onActivated: root.app.openBook(groupedCard.modelData.bookId)
                     }
                 }
             }
         }
     }
 
-    // Right-click on a book: which of its formats it opens in.
+    // Right-click on a book: read it, or choose which of its formats it opens in.
     Menu {
         id: bookMenu
 
@@ -352,6 +354,13 @@ Item {
         function label(fmt: string): string {
             const choice = root.app.formatChoices.find(c => c.value === fmt)
             return choice ? choice.text : fmt.toUpperCase()
+        }
+
+        MenuItem {
+            objectName: "readBook"
+            text: qsTr("Read")
+            enabled: !root.offline
+            onTriggered: root.app.openBook(bookMenu.bookId)
         }
 
         MenuItem {
@@ -378,7 +387,7 @@ Item {
                 onTriggered: root.app.setBookFormat(bookMenu.workKey, modelData)
             }
 
-            onObjectAdded: (index, object) => bookMenu.insertItem(index + 2, object)
+            onObjectAdded: (index, object) => bookMenu.insertItem(index + 3, object)
             onObjectRemoved: (index, object) => bookMenu.removeItem(object)
         }
 
@@ -459,7 +468,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             width: 500
             horizontalAlignment: Text.AlignHCenter
-            text: qsTr("Avid looks for EPUB, MOBI, AZW3, FB2, CBZ and PDF files in %1 and its subfolders. Add some there and rescan, or download books from a catalog.").arg(root.current.displayPath ?? "")
+            text: qsTr("Avid looks for EPUB, KEPUB, MOBI, AZW3, FB2 and CBZ files in %1 and its subfolders. Add some there and rescan, or download books from a catalog.").arg(root.current.displayPath ?? "")
             font: Theme.fontUiNote
             lineHeightMode: Text.FixedHeight
             lineHeight: Math.round(Theme.fontUiNote.pixelSize * Theme.fontUiNoteLineHeight)

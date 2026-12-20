@@ -1,7 +1,7 @@
 import QtQuick
 
 // Design component "Book card": cover plus the title under it, and the formats the book
-// comes in when there are several ("EPUB · KEPUB · PDF").
+// comes in when there are several ("EPUB · KEPUB · FB2").
 Item {
     id: root
 

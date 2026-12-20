@@ -27,7 +27,7 @@ def folder(tmp_path):
         cover=books.jpeg(),
     )
     books.make_epub(root / "Fiction" / "b.epub", title="Piranesi", identifier="urn:uuid:2")
-    books.make_pdf(root / "c.pdf")
+    books.make_fb2(root / "c.fb2")
     (root / "broken.epub").write_bytes(b"nope")
     return root
 
@@ -51,7 +51,7 @@ def test_check_folder_counts_books(qtbot, controller, folder):
     result = sig.args[0]
     assert result["error"] == ""
     assert result["name"] == "Books"
-    assert result["summary"] == "Found 4 books in 3 folders · EPUB, PDF"
+    assert result["summary"] == "Found 4 books in 3 folders · EPUB, FB2"
 
 
 def test_check_folder_reports_overlap(qtbot, controller, folder):
@@ -124,7 +124,7 @@ def test_remove_library_keeps_files(qtbot, controller, folder):
     controller.removeLibrary(library_id)
     assert controller.libraries.count == 0
     assert controller.books.count == 0
-    assert (folder / "c.pdf").exists()
+    assert (folder / "c.fb2").exists()
 
 
 def test_selection_survives_restart(qtbot, tmp_path, folder):
@@ -165,13 +165,13 @@ def test_formats_shelf_sources_and_open_as(qtbot, controller, tmp_path):
 
     mort = controller.books.get(0)
     assert mort["title"] == "Mort"
-    assert mort["formatsText"] == "EPUB · KEPUB · PDF"
+    assert mort["formatsText"] == "EPUB · KEPUB · FB2"
     assert controller.books.get(1)["formatsText"] == ""
     assert controller.current["meta"].startswith("2 books")
 
-    controller.setPreferredFormat(lid, "pdf")
-    assert controller.books.get(0)["format"] == "pdf"
-    assert controller.current["preferredFormat"] == "pdf"
+    controller.setPreferredFormat(lid, "fb2")
+    assert controller.books.get(0)["format"] == "fb2"
+    assert controller.current["preferredFormat"] == "fb2"
     controller.setBookFormat(mort["workKey"], "kepub")
     assert controller.books.get(0)["format"] == "kepub"
     assert controller.books.get(0)["formatOverride"] == "kepub"

@@ -1,11 +1,8 @@
-import subprocess
-import sys
 import zipfile
-from pathlib import Path
 
 import pytest
 
-from avid.core.metadata import MetadataError, format_of, read_metadata, title_from_filename
+from avid.core.metadata import MetadataError, read_metadata
 from tests.core import books
 
 
@@ -116,54 +113,6 @@ def test_cbz_without_images_is_unreadable(tmp_path):
         read_metadata(str(path))
 
 
-def test_pdf(tmp_path):
-    meta = read_metadata(str(books.make_pdf(tmp_path / "c.pdf")))
-    assert meta.title == "Invisible Cities"
-    assert meta.authors == ["Italo Calvino"]
-    assert meta.cover and meta.cover[:2] == b"\xff\xd8"
-
-
-def test_formats():
-    assert format_of("a/B.EPUB") == "epub"
-    assert format_of("x.fb2.zip") == "fb2"
-    assert format_of("x.zip") is None
-    assert format_of("x.azw3") == "azw3"
-    assert title_from_filename("dir/Pale_Fire.fb2.zip") == "Pale Fire"
-
-
-RACE = """
-import sys
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from avid.core.metadata.pdf import read
-from tests.core.books import make_text_pdf
-fonts = ["Garamond", "Futura-Bold", "Optima", "Palatino-Italic", "Didot", "Rockwell"]
-paths = [make_text_pdf(Path(sys.argv[2]) / f"{i}.pdf", f"Doc {i}",
-                       tuple(fonts[(i + k) % 6] + str(i) for k in range(4))) for i in range(64)]
-with ThreadPoolExecutor(8) as pool:
-    metas = list(pool.map(lambda p: read(str(p)), paths))
-assert all(m.cover for m in metas)
-print("ok")
-"""
-
-
-def test_pdfs_with_substitute_fonts_read_safely_from_many_threads(tmp_path):
-    """pdfium is not thread-safe; without Avid's lock this run crashes the process."""
-    root = Path(__file__).resolve().parents[2]
-    result = subprocess.run(
-        [sys.executable, "-c", RACE, str(root), str(tmp_path)],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    assert result.returncode == 0, f"exit {result.returncode}: {result.stderr[-2000:]}"
-    assert result.stdout.strip() == "ok"
-
-
-def test_text_pdf_metadata(tmp_path):
-    meta = read_metadata(str(books.make_text_pdf(tmp_path / "r.pdf", "Quarterly")))
-    assert meta.title == "Quarterly"
-    assert meta.authors == ["Test Author"]
-    assert meta.cover
+def test_pdfs_are_not_books(tmp_path):
+    with pytest.raises(MetadataError):
+        read_metadata(str(books.make_pdf(tmp_path / "c.pdf")))

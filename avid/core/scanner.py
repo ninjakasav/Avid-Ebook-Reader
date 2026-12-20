@@ -27,7 +27,7 @@ from avid.core.metadata import BookMeta, MetadataError, format_of, read_metadata
 # 2: EPUBs with only obfuscated fonts are readable.
 # 3: tags, Calibre metadata.opf sidecars, formats grouped into books.
 # 4: publication year and author sort name.
-SCANNER_VERSION = "4"
+SCANNER_VERSION = "5"
 FINGERPRINT_CHUNK = 64 * 1024
 WRITE_BATCH = 200
 ARTICLES = ("the ", "a ", "an ")
@@ -50,7 +50,7 @@ class DryRun:
 
     @property
     def summary(self) -> str:
-        """'Found 86 books in 14 folders · CBZ, EPUB, PDF' (frame 07)."""
+        """'Found 86 books in 14 folders · CBZ, EPUB, FB2' (frame 07)."""
         books = "1 book" if self.books == 1 else f"{self.books:,} books"
         folders = "1 folder" if self.folders == 1 else f"{self.folders:,} folders"
         text = f"Found {books} in {folders}"
@@ -433,7 +433,7 @@ def assign_works(db: Database, library_id: int) -> int:
 
     Files are one book when they share a work hint (Calibre's uuid, or title + author),
     a strong identifier (urn:uuid / urn:isbn), or a folder and file name ('Dune.epub' and
-    'Dune.pdf'). A group's key is its smallest hint, so it stays put across rescans.
+    'Dune.fb2'). A group's key is its smallest hint, so it stays put across rescans.
     Returns how many files changed group.
     """
     rows = db.query(

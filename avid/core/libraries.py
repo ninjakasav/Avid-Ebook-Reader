@@ -10,6 +10,7 @@ from pathlib import Path
 from avid.core.db import Database
 from avid.core.metadata import FORMAT_PRIORITY
 from avid.core.metadata.languages import language_name
+from avid.core.reading import ReadingStore
 
 
 class LibraryError(ValueError):
@@ -405,18 +406,8 @@ class LibraryStore:
         return os.path.join(rows[0][0], rows[0][1]) if rows else None
 
     def set_progress(self, book_id: int, fraction: float, position: str | None = None) -> None:
-        """Record reading progress (used by the reader in M2 and by tests now)."""
-        with self.db.write() as conn:
-            conn.execute(
-                """
-                INSERT INTO reading_state (book_id, position, fraction, last_opened_at, finished)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(book_id) DO UPDATE SET
-                    position = excluded.position, fraction = excluded.fraction,
-                    last_opened_at = excluded.last_opened_at, finished = excluded.finished
-                """,
-                (book_id, position, fraction, time.time(), int(fraction >= 1)),
-            )
+        """Record reading progress (the reader uses ReadingStore; tests and demos use this)."""
+        ReadingStore(self.db).save(book_id, position, fraction)
 
 
 def _library(row) -> Library:

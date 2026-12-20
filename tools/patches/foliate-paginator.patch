@@ -1,0 +1,21 @@
+--- a/paginator.js
++++ b/paginator.js
+@@ -284,6 +284,10 @@
+     }
+     render(layout) {
+         if (!layout) return
++        // Avid: a resize or attribute change can re-render while the next section is
++        // still loading, when the frame's document has no root or <body> yet. Skip it;
++        // the load handler renders once the document is there.
++        if (!this.document?.documentElement || !this.document.body) return
+         this.#column = layout.flow !== 'scrolled'
+         this.#layout = layout
+         if (this.#column) this.columnize(layout)
+@@ -360,6 +364,7 @@
+         }
+     }
+     expand() {
++        if (!this.document?.documentElement) return  // Avid: see render()
+         const { documentElement } = this.document
+         if (this.#column) {
+             const side = this.#vertical ? 'height' : 'width'

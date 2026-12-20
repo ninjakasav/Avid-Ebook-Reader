@@ -25,14 +25,14 @@ SIDECAR = """<?xml version='1.0' encoding='utf-8'?>
 </package>"""
 
 
-def calibre_book(root, title, index, formats=("epub", "kepub", "pdf")):
+def calibre_book(root, title, index, formats=("epub", "kepub", "fb2")):
     """A Calibre-style folder: Author/Title (id)/Title - Author.<fmt>, metadata.opf, cover."""
     folder = root / "Terry Pratchett" / f"{title} ({index})"
     uuid = f"00000000-0000-0000-0000-{index:012d}"
     for fmt in formats:
         path = folder / f"{title} - Terry Pratchett.{fmt}"
-        if fmt == "pdf":
-            books.make_pdf(path, title="untitled scan", author="")
+        if fmt == "fb2":
+            books.make_fb2(path, title="untitled scan", first="", last="")
         else:
             # The files' own metadata is poorer than Calibre's, on purpose.
             books.make_epub(
@@ -53,8 +53,8 @@ def env(tmp_path):
 
 
 def test_sidecar_wins_over_the_files_own_metadata(tmp_path):
-    folder = calibre_book(tmp_path, "Mort", 4, formats=("pdf",))
-    meta = read_metadata(str(next(folder.glob("*.pdf"))))
+    folder = calibre_book(tmp_path, "Mort", 4, formats=("fb2",))
+    meta = read_metadata(str(next(folder.glob("*.fb2"))))
     assert meta.title == "Mort"
     assert meta.authors == ["Terry Pratchett"]
     assert (meta.series, meta.series_index) == ("Discworld", 4.0)
@@ -111,7 +111,7 @@ def test_formats_of_one_book_are_grouped(env):
         authors=("Frank Herbert",),
         identifier="urn:uuid:dune-epub",
     )
-    books.make_pdf(root / "Loose" / "Dune.pdf", title="", author="")
+    books.make_fb2(root / "Loose" / "Dune.fb2", title="", first="", last="")
     lib = store.add(root)
     scanner.scan(lib.id)
 
@@ -119,10 +119,10 @@ def test_formats_of_one_book_are_grouped(env):
     assert [w["title"] for w in works] == ["Dune", "Guards! Guards!", "Mort"]
     assert store.get(lib.id).book_count == 3
     mort = works[2]
-    assert mort["formats"] == ["epub", "kepub", "pdf"]
+    assert mort["formats"] == ["epub", "kepub", "fb2"]
     assert mort["format"] == "epub"  # libraries default to EPUB
     assert len(mort["files"]) == 3
-    assert works[0]["formats"] == ["epub", "pdf"]
+    assert works[0]["formats"] == ["epub", "fb2"]
 
 
 def test_library_and_book_format_choice(env):
@@ -130,14 +130,14 @@ def test_library_and_book_format_choice(env):
     calibre_book(root, "Mort", 4)
     lib = store.add(root)
     scanner.scan(lib.id)
-    store.update(lib.id, preferred_format="pdf")
+    store.update(lib.id, preferred_format="fb2")
     mort = store.books(lib.id)[0]
-    assert mort["format"] == "pdf"
+    assert mort["format"] == "fb2"
     store.set_book_format(lib.id, mort["work_key"], "kepub")
     assert store.books(lib.id)[0]["format"] == "kepub"
     assert store.books(lib.id)[0]["format_override"] == "kepub"
     store.set_book_format(lib.id, mort["work_key"], None)
-    assert store.books(lib.id)[0]["format"] == "pdf"
+    assert store.books(lib.id)[0]["format"] == "fb2"
 
 
 def test_progress_comes_from_the_format_read_last(env):
@@ -146,8 +146,8 @@ def test_progress_comes_from_the_format_read_last(env):
     lib = store.add(root)
     scanner.scan(lib.id)
     mort = store.books(lib.id)[0]
-    pdf_id = next(i for i in mort["files"] if store.book_path(i).endswith(".pdf"))
-    store.set_progress(pdf_id, 0.25)
+    fb2_id = next(i for i in mort["files"] if store.book_path(i).endswith(".fb2"))
+    store.set_progress(fb2_id, 0.25)
     mort = store.books(lib.id)[0]
     assert (mort["format"], mort["fraction"], mort["opened"]) == ("epub", 0.25, True)
     assert store.get(lib.id).opened_count == 1
@@ -194,4 +194,4 @@ def test_switching_shelf_source_needs_no_rescan(env):
 
 def test_format_order():
     assert format_order()[:2] == ["epub", "kepub"]
-    assert format_order("pdf", "mobi")[:3] == ["mobi", "pdf", "epub"]
+    assert format_order("fb2", "mobi")[:3] == ["mobi", "fb2", "epub"]

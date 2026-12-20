@@ -31,7 +31,7 @@ def populate(root):
     )
     books.make_fb2(root / "Fiction" / "solaris.fb2", cover=books.jpeg())
     books.make_cbz(root / "Comics" / "saga-01.cbz")
-    books.make_pdf(root / "calvino.pdf")
+    books.make_pdf(root / "calvino.pdf")  # not a format Avid reads
     (root / "notes.txt").write_text("not a book")
     (root / ".hidden").mkdir()
     books.make_epub(root / ".hidden" / "secret.epub")
@@ -49,7 +49,6 @@ def test_walk_skips_hidden_partial_and_non_books(env):
         "Fiction/Science Fiction/lhod.epub",
         "Fiction/solaris.fb2",
         "broken.epub",
-        "calvino.pdf",
     ]
 
 
@@ -57,8 +56,8 @@ def test_dry_run_counts_without_parsing(env):
     *_, root = env
     populate(root)
     result = dry_run(str(root))
-    assert (result.books, result.folders) == (6, 5)
-    assert result.summary == "Found 6 books in 5 folders · CBZ, EPUB, FB2, PDF"
+    assert (result.books, result.folders) == (5, 5)
+    assert result.summary == "Found 5 books in 5 folders · CBZ, EPUB, FB2"
 
 
 def test_first_scan_indexes_books_shelves_covers_and_errors(env):
@@ -67,16 +66,16 @@ def test_first_scan_indexes_books_shelves_covers_and_errors(env):
     lib = store.add(root)
     seen = []
     result = scanner.scan(lib.id, progress=lambda done, total: seen.append((done, total)))
-    assert (result.added, result.errors) == (5, 1)
-    assert seen[-1] == (6, 6)
+    assert (result.added, result.errors) == (4, 1)
+    assert seen[-1] == (5, 5)
     assert store.scan_errors(lib.id)[0][0] == "broken.epub"
     assert store.get(lib.id).status == "ready"
 
     tree = store.shelves(lib.id)
-    assert tree.count == 5
+    assert tree.count == 4
     flat = {s.path: s.count for s, _ in tree.walk()}
     assert flat == {
-        "": 5,
+        "": 4,
         "Comics": 1,
         "Fiction": 3,
         "Fiction/Literary": 1,
@@ -97,7 +96,7 @@ def test_rescan_without_changes_does_nothing(env):
     lib = store.add(root)
     scanner.scan(lib.id)
     result = scanner.scan(lib.id)
-    assert (result.added, result.updated, result.removed, result.unchanged) == (0, 0, 0, 5)
+    assert (result.added, result.updated, result.removed, result.unchanged) == (0, 0, 0, 4)
     assert result.errors == 1  # the broken file is not retried until it changes
 
 
@@ -131,7 +130,7 @@ def test_changed_and_deleted_files(env):
         body="longer text",
     )
     os.utime(root / "Fiction" / "Literary" / "piranesi.epub", (1, 1))
-    (root / "calvino.pdf").unlink()
+    (root / "Fiction" / "solaris.fb2").unlink()
     (root / "broken.epub").unlink()
     result = scanner.scan(lib.id)
     assert (result.updated, result.removed, result.errors) == (1, 1, 0)
@@ -147,7 +146,7 @@ def test_unreachable_root_marks_library_offline_and_keeps_books(env):
     result = scanner.scan(lib.id)
     assert result.offline
     assert store.get(lib.id).status == "offline"
-    assert len(store.books(lib.id)) == 5
+    assert len(store.books(lib.id)) == 4
 
 
 def test_empty_mount_point_counts_as_offline(env):
@@ -158,7 +157,7 @@ def test_empty_mount_point_counts_as_offline(env):
     for child in root.iterdir():
         shutil.rmtree(child) if child.is_dir() else child.unlink()
     assert scanner.scan(lib.id).offline
-    assert len(store.books(lib.id)) == 5
+    assert len(store.books(lib.id)) == 4
 
 
 def test_cancel_stops_the_scan(env):
@@ -178,7 +177,8 @@ def test_fingerprint_depends_on_content_not_name(tmp_path):
     b = tmp_path / "b.bin"
     b.write_bytes(a.read_bytes())
     assert fingerprint(str(a), 300_000) == fingerprint(str(b), 300_000)
-    b.write_bytes(a.read_bytes()[:-1] + b"!")
+    data = a.read_bytes()
+    b.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))  # always a different last byte
     assert fingerprint(str(a), 300_000) != fingerprint(str(b), 300_000)
 
 
@@ -197,5 +197,5 @@ def test_failed_files_are_retried_after_a_scanner_upgrade(env):
     db.set_setting(f"scanner.version.{lib.id}", "old")
     result = scanner.scan(lib.id)
     assert result.errors == 1  # retried, and still broken
-    assert result.updated == 5  # every book was read again
+    assert result.updated == 4  # every book was read again
     assert db.get_setting(f"scanner.version.{lib.id}") != "old"

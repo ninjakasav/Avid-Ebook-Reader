@@ -1,0 +1,19 @@
+# foliate-js (vendored)
+
+- Source: https://github.com/johnfactotum/foliate-js
+- Commit: 78914aef4466eb960965702401634c2cb348e9b1 (2026-05-01)
+- License: MIT (LICENSE in this folder)
+
+Copied: the renderer and the EPUB, MOBI/AZW3, FB2 and CBZ readers (`view.js` and the
+modules it imports) and `vendor/zip.js`, `vendor/fflate.js`. All unchanged except:
+
+- `paginator.js`: `View.render()` and `View.expand()` return early when the frame's
+  document has no root element or `<body>` yet. A resize or attribute change during a
+  section load otherwise throws "Cannot destructure property 'style' of 'el' as it is
+  null". Patch: `tools/patches/foliate-paginator.patch`, applied by the vendor script.
+
+Left out: `pdf.js` and `vendor/pdfjs` (Avid does not read PDFs), `tts.js`,
+`opds.js`, `dict.js`, `quote-image.js`, `ui/`, the demo `reader.html`/`reader.js`,
+tests and build files.
+
+To update, run `tools/vendor_foliate.sh <commit>` and review the diff.

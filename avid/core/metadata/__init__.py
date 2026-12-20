@@ -13,7 +13,6 @@ FORMAT_BY_SUFFIX = {
     ".fb2": "fb2",
     ".fb2.zip": "fb2",
     ".cbz": "cbz",
-    ".pdf": "pdf",
     ".mobi": "mobi",
     ".azw": "mobi",
     ".azw3": "azw3",
@@ -43,7 +42,7 @@ class BookMeta:
 
 
 # Order used to pick which file of a book opens, after the user's own choice.
-FORMAT_PRIORITY = ("epub", "kepub", "azw3", "mobi", "fb2", "pdf", "cbz")
+FORMAT_PRIORITY = ("epub", "kepub", "azw3", "mobi", "fb2", "cbz")
 MAX_TAGS = 40
 SIDECAR = "metadata.opf"  # Calibre writes one into every book folder, with cover.jpg
 SIDECAR_COVER = "cover.jpg"
@@ -118,8 +117,6 @@ def read_metadata(path: str) -> BookMeta:
         from avid.core.metadata.fb2 import read
     elif fmt == "cbz":
         from avid.core.metadata.cbz import read
-    elif fmt == "pdf":
-        from avid.core.metadata.pdf import read
     elif fmt in ("mobi", "azw3"):
         from avid.core.metadata.mobi import read
     else:
@@ -139,7 +136,7 @@ def read_metadata(path: str) -> BookMeta:
 
 
 def _apply_sidecar(path: str, meta: BookMeta) -> None:
-    """Calibre's metadata.opf describes every format in the folder, PDFs included,
+    """Calibre's metadata.opf describes every format in the folder,
     and its cover.jpg is the cover the user chose. Both win over the file's own."""
     folder = os.path.dirname(path)
     opf_path = os.path.join(folder, SIDECAR)

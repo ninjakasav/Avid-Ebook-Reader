@@ -1,0 +1,97 @@
+/* Host page around foliate-js. Colours arrive from Python as CSS variables (see
+   ReaderController.theme), so this file holds layout only. Every layout is one seamless
+   surface in the page colour; the columns come from foliate. */
+
+@font-face { font-family: "Inter"; src: url("../fonts/Inter-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Inter"; src: url("../fonts/Inter-Medium.ttf"); font-weight: 500; }
+
+:root {
+    --window: #1B1B1B;
+    --page: #E9E3D6;
+    --ink: #2B2723;
+    --muted: #5C5547;
+    --chrome: #8C8C8C;
+    --chrome-hover: #D9A03C;
+    --strip: 36px;
+    color-scheme: normal;  /* must match the book frames, or Chromium paints them opaque */
+}
+
+html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--page);
+    font: 500 11px/1.2 "Inter", sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+#stage {
+    position: absolute;
+    inset: 0;
+}
+
+/* The book lies between the two page-turn strips. */
+#book {
+    position: absolute;
+    inset: 0 var(--strip) 0 var(--strip);
+    transition: opacity 70ms ease-out;
+}
+
+/* Page turns fade out and back in (turn() in reader.js). */
+#book.fading { opacity: 0; transition-duration: 60ms; }
+
+foliate-view {
+    display: block;
+    width: 100%;
+    height: 100%;
+    scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+    scrollbar-width: thin;
+}
+
+/* Running heads and folios live in foliate's per-column header and footer. */
+foliate-view::part(head), foliate-view::part(foot) {
+    color: var(--muted);
+}
+
+/* Page-turn strips down both sides: a little darker than what is behind them, with an
+   arrow in the middle. */
+.turn {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: var(--strip);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--strip-bg, color-mix(in srgb, var(--page), #000 6%));
+    color: var(--muted);
+    cursor: pointer;
+    transition: background-color .12s, color .12s;
+}
+
+#prev { left: 0; }
+#next { right: 0; }
+.turn:hover { background: color-mix(in srgb, var(--page), #000 11%); color: var(--ink); }
+body.dark .turn { background: var(--strip-bg, color-mix(in srgb, var(--page), #000 30%)); }
+/* On dark pages the hover lightens the strip (on pure black, --strip-bg is lighter than the page). */
+body.dark .turn:hover {
+    background: color-mix(in srgb, var(--strip-bg, color-mix(in srgb, var(--page), #000 30%)), #FFF 7%);
+}
+.turn svg { display: block; }
+body.at-start #prev, body.at-end #next { cursor: default; }
+body.at-start #prev svg, body.at-end #next svg { visibility: hidden; }
+
+#message {
+    position: absolute;
+    left: 50%;
+    top: 45%;
+    transform: translate(-50%, -50%);
+    max-width: 480px;
+    color: #A8A8A8;
+    font: 500 13px/1.5 "Inter", sans-serif;
+    text-align: center;
+}

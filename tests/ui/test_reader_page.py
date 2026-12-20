@@ -1,0 +1,259 @@
+"""The reader in the real window: foliate-js in Qt WebEngine, offscreen."""
+
+import threading
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import ClassVar
+
+import pytest
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt, qInstallMessageHandler
+from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtTest import QTest
+
+from avid import app as avid_app
+from tests.core import books
+
+PARAGRAPH = (
+    "The wind came off the ice shelf before dawn, and with it the sound the city had "
+    "learned to sleep through: a low continuous roar, like a river running under stone. "
+)
+
+
+@pytest.fixture
+def window(qtbot, tmp_path):
+    def build(*epubs, extra=None):
+        root = tmp_path / "Books"
+        root.mkdir(parents=True, exist_ok=True)
+        if extra:
+            extra(root)
+        for name, body in epubs:
+            books.make_epub(root / f"{name}.epub", title=name, identifier=f"urn:{name}", body=body)
+        controller = avid_app.create_controller(watch=False)
+        with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
+            controller.addLibrary(str(root), "", "folders", "epub", False)
+        engine = avid_app.create_engine("library", controller)
+        win = engine.rootObjects()[0]
+        assert isinstance(win, QQuickWindow)
+        qtbot.waitExposed(win)
+        avid_app.web_profile()[1].clear()
+        built.append((engine, controller, win))
+        return controller, win
+
+    built: list = []
+    yield build
+    for _engine, controller, win in built:
+        controller.reader.close()
+        win.close()
+
+
+def open_book(qtbot, controller, title: str):
+    book_id = controller.db.query("SELECT id FROM books WHERE title = ?", (title,))[0][0]
+    reader = controller.reader
+    assert reader.openBook(book_id)
+    qtbot.waitUntil(lambda: reader.pages > 0, timeout=20_000)
+    return reader, book_id
+
+
+def test_an_epub_opens_turns_pages_and_remembers_the_place(qtbot, window):
+    controller, win = window(("Long", "".join(PARAGRAPH * 40 for _ in range(6))))
+    reader, book_id = open_book(qtbot, controller, "Long")
+    assert win.findChild(QQuickItem, "readerView") is not None
+    assert reader.page == 1 and reader.error == ""
+    reader.next()
+    qtbot.waitUntil(lambda: reader.page > 1, timeout=10_000)
+    reader.setLayout("scroll")
+    reader.setLayout("single")
+    reader.close()
+    state = reader.reading.state(book_id)
+    assert state is not None and state.position and state.position.startswith("epubcfi(")
+    saved = state.position
+
+    # Open it again: the page goes back to the saved place.
+    reader.openBook(book_id)
+    qtbot.waitUntil(lambda: reader.pages > 0, timeout=20_000)
+    qtbot.wait(500)
+    assert reader.page > 1
+    reader.close()
+    state = reader.reading.state(book_id)
+    assert state is not None and state.position is not None
+    assert state.position.split("!")[0] == saved.split("!")[0]  # same section
+
+
+class _Recorder(BaseHTTPRequestHandler):
+    hits: ClassVar[list[str]] = []
+
+    def do_GET(self):
+        _Recorder.hits.append(self.path)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"x")
+
+    def log_message(self, format, *args):
+        pass
+
+
+def test_a_book_cannot_reach_the_network_or_run_scripts(qtbot, window):
+    """M2's done-when: remote images and <script> make no network request."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Recorder)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    remote = f"http://127.0.0.1:{port}"
+    body = (
+        f"{PARAGRAPH}</p>"
+        f'<link rel="stylesheet" href="{remote}/style.css"/>'
+        f'<p><img src="{remote}/image.png" alt=""/></p>'
+        f'<p style="background-image: url({remote}/background.png)">styled</p>'
+        f'<script src="{remote}/script.js"></script>'
+        "<script>new Image().src = 'avid://app/web/script-ran';"
+        f" fetch('{remote}/fetch');</script>"
+        f'<iframe src="{remote}/frame.html"></iframe>'
+        f"<p>{PARAGRAPH}"
+    )
+    _Recorder.hits.clear()
+    try:
+        controller, _win = window(("Hostile", body))
+        reader, _ = open_book(qtbot, controller, "Hostile")
+        reader.next()
+        qtbot.wait(1500)
+        guard = avid_app.web_profile()[1]
+        assert _Recorder.hits == []
+        assert not [u for u in guard.allowed() if not u.startswith(("avid:", "blob:", "data:"))]
+        assert not [u for u in guard.allowed() if "script-ran" in u]
+        assert reader.error == ""
+    finally:
+        server.shutdown()
+
+
+def test_popovers_close_and_the_edge_strips_turn_pages(qtbot, window):
+    controller, win = window(("Long", "".join(PARAGRAPH * 40 for _ in range(6))))
+    reader, _ = open_book(qtbot, controller, "Long")
+    popover = win.findChild(QObject, "bookmarksPopover")
+    button = win.findChild(QQuickItem, "readerBookmarks")
+    assert popover is not None and button is not None
+    centre = button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
+
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+    qtbot.waitUntil(lambda: popover.property("opened"), timeout=3000)
+    # A second click on the same button closes it rather than opening it again.
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+    qtbot.waitUntil(lambda: not popover.property("visible"), timeout=3000)
+    qtbot.wait(400)
+    assert not popover.property("visible")
+
+    # A click anywhere else (here, on the book) closes it too.
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+    qtbot.waitUntil(lambda: popover.property("opened"), timeout=3000)
+    QTest.mouseClick(
+        win,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPoint(win.width() // 2, win.height() // 2),
+    )
+    qtbot.waitUntil(lambda: not popover.property("visible"), timeout=3000)
+
+    # The strip down the right edge turns the page.
+    page = reader.page
+    QTest.mouseClick(
+        win,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPoint(win.width() - 12, win.height() // 2),
+    )
+    qtbot.waitUntil(lambda: reader.page > page, timeout=5000)
+
+
+def test_the_contents_open_above_the_bottom_bar_the_first_time(qtbot, window):
+    controller, win = window(("Long", PARAGRAPH * 20))
+    reader, _ = open_book(qtbot, controller, "Long")
+    # A book with a long table of contents, on a page in its first chapter.
+    reader._web_opened(
+        {"toc": [{"label": f"Chapter {i}", "href": f"c{i}.xhtml"} for i in range(30)]}
+    )
+    reader.bridge.relocated(
+        '{"cfi": "epubcfi(/6/2!/4/2/1:0)", "page": 1, "pages": 9, "chapter": "Chapter 0",'
+        ' "chapterHref": "c0.xhtml"}'
+    )
+    label = win.findChild(QQuickItem, "readerChapter")
+    popover = win.findChild(QObject, "tocPopover")
+    assert label is not None and popover is not None
+    qtbot.waitUntil(lambda: label.width() > 0, timeout=3000)
+    centre = label.mapToScene(QPointF(label.width() / 2, label.height() / 2)).toPoint()
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+    qtbot.waitUntil(lambda: popover.property("opened"), timeout=3000)
+    qtbot.wait(200)
+    top = popover.property("y")
+    bottom = top + popover.property("height")
+    assert popover.property("height") > 200  # the rows are laid out
+    assert top >= 0 and bottom <= win.height()
+    assert bottom <= label.mapToScene(QPointF(0, 0)).y()  # above the bar, not over it
+
+
+def make_long_epub(path: Path, sections: int = 6, paragraphs: int = 400) -> Path:
+    """An EPUB of several large sections, so loading each one takes a moment. A long
+    <head> keeps <body> from existing for a while after the document has started."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = "".join(f"<p>{PARAGRAPH}</p>" for _ in range(paragraphs))
+    head = (
+        "<style>" + "".join(f".c{n} {{ margin: {n % 7}px; }}\n" for n in range(40_000)) + "</style>"
+    )
+    items = "".join(
+        f'<item id="s{i}" href="s{i}.xhtml" media-type="application/xhtml+xml"/>'
+        for i in range(sections)
+    )
+    spine = "".join(f'<itemref idref="s{i}"/>' for i in range(sections))
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?><container version="1.0" '
+            'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+            '<rootfile full-path="book.opf" media-type="application/oebps-package+xml"/>'
+            "</rootfiles></container>",
+        )
+        z.writestr(
+            "book.opf",
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"'
+            ' unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            '<dc:identifier id="id">urn:long</dc:identifier><dc:title>Sections</dc:title>'
+            "<dc:language>en</dc:language></metadata>"
+            f"<manifest>{items}</manifest><spine>{spine}</spine></package>",
+        )
+        for i in range(sections):
+            z.writestr(
+                f"s{i}.xhtml",
+                '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
+                f"<head><title>{i}</title>{head}</head><body><h1>Part {i}</h1>{text}</body></html>",
+            )
+    return path
+
+
+def test_changing_the_layout_while_a_section_loads_raises_no_page_error(qtbot, window):
+    """foliate re-renders on attribute changes; one that lands while the next section is
+    still loading must not touch the half-parsed document."""
+    errors: list[str] = []
+
+    def handler(kind, context, text):
+        # Chromium's ResizeObserver notice is harmless and comes from resizing itself.
+        if "reader page error" in text and "ResizeObserver loop" not in text:
+            errors.append(text)
+
+    previous = qInstallMessageHandler(handler)
+    try:
+        controller, win = window(extra=lambda root: make_long_epub(root / "sections.epub"))
+        reader, _ = open_book(qtbot, controller, "Sections")
+        widths = (560, 880, 640, 1000, 720)
+        for round_ in range(2):
+            for i in range(6):
+                reader.goTo(f"s{(i * 5 + round_) % 6}.xhtml")
+                if i % 2:
+                    reader.setLayout(("two", "single", "scroll")[(i + round_) % 3])
+                for n in range(40):  # attribute changes and resizes all through the load
+                    reader.setColumnWidth(widths[(i + n + round_) % len(widths)])
+                    win.resize(1440 - (n % 5) * 37, 944 - (n % 3) * 41)
+                    qtbot.wait(4)
+        qtbot.wait(1500)
+    finally:
+        qInstallMessageHandler(previous)
+    assert errors == []
