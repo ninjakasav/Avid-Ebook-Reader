@@ -9,6 +9,7 @@ import zlib
 from concurrent.futures import Future
 from typing import Any
 
+import httpx
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
@@ -26,8 +27,10 @@ from avid.core.libraries import (
     group_books,
 )
 from avid.core.metadata import FORMAT_PRIORITY
+from avid.core.opds.catalogs import Secrets
 from avid.core.scanner import Scanner, ScanResult, dry_run
 from avid.core.search import SearchIndex
+from avid.ui.catalogs import CatalogController
 from avid.ui.jobs import JobRunner
 from avid.ui.models import (
     BookListModel,
@@ -132,6 +135,8 @@ class AppController(QObject):
         jobs: JobRunner | None = None,
         *,
         watch: bool = True,
+        secrets: Secrets | None = None,
+        opds_transport: httpx.BaseTransport | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -147,6 +152,10 @@ class AppController(QObject):
         self._reader = ReaderController(db, self)
         self._reader.closed.connect(self._reader_closed)
         self._reader.changed.connect(self._reader_changed)
+        self._catalogs = CatalogController(
+            db, self.jobs, secrets or Secrets(memory=True), transport=opds_transport, parent=self
+        )
+        self._catalogs.changed.connect(self.currentChanged)
         self._columns = 5
         self._groups: list = []
         self._works: list[dict[str, Any]] = []  # the current library or shelf, unfiltered
@@ -201,6 +210,9 @@ class AppController(QObject):
     def _get_reader(self) -> ReaderController:
         return self._reader
 
+    def _get_catalogs(self) -> CatalogController:
+        return self._catalogs
+
     def _get_library_id(self) -> int:
         return self._library_id
 
@@ -247,6 +259,7 @@ class AppController(QObject):
     # The grouped view: a header row per group, then rows of up to `columns` books.
     bookRows: BookRowsModel = Property(QObject, _get_rows, constant=True)  # type: ignore
     reader: ReaderController = Property(QObject, _get_reader, constant=True)  # type: ignore
+    catalogs: CatalogController = Property(QObject, _get_catalogs, constant=True)  # type: ignore
     currentLibraryId: int = Property(int, _get_library_id, notify=currentChanged)  # type: ignore
     currentShelf: str = Property(str, _get_shelf, notify=currentChanged)  # type: ignore
     current: dict[str, Any] = Property(dict, _get_current, notify=currentChanged)  # type: ignore
@@ -275,10 +288,12 @@ class AppController(QObject):
 
     @Slot(int)
     def selectLibrary(self, library_id: int) -> None:
+        self._catalogs.deselect()  # a library or shelf replaces the catalog view
         self._select(library_id, "")
 
     @Slot(str)
     def selectShelf(self, path: str) -> None:
+        self._catalogs.deselect()  # a library or shelf replaces the catalog view
         self._select(self._library_id, path)
 
     @Slot(str)
@@ -349,6 +364,7 @@ class AppController(QObject):
         except (LibraryError, ValueError) as exc:
             return str(exc)
         self._reload_libraries()
+        self._catalogs.deselect()
         self._select(lib.id, "")
         self.rescan(lib.id)
         return ""
@@ -579,6 +595,7 @@ class AppController(QObject):
             cancel.set()
         if self._watcher is not None:
             self._watcher.stop()
+        self._catalogs.shutdown()
         self.jobs.shutdown()
 
     # -- model refresh -------------------------------------------------------------------

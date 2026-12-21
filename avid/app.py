@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -15,7 +16,9 @@ from avid import __version__
 from avid.core import paths
 from avid.core.covers import CoverCache
 from avid.core.db import Database
+from avid.core.opds.catalogs import Secrets
 from avid.ui import web
+from avid.ui.catalogs import OpdsCoverProvider
 from avid.ui.controller import AppController
 from avid.ui.cover_provider import CoverProvider
 from avid.ui.icon_provider import IconProvider
@@ -46,9 +49,14 @@ def load_fonts() -> set[str]:
 
 
 def create_controller(watch: bool = True) -> AppController:
-    """The controller over the user's database and cover cache (see avid.core.paths)."""
+    """The controller over the user's database and cover cache (see avid.core.paths).
+    AVID_KEYRING=memory keeps catalog passwords in memory (scratch and test runs)."""
+    secrets = Secrets(memory=os.environ.get("AVID_KEYRING") == "memory")
     return AppController(
-        Database(paths.database_path()), CoverCache(paths.covers_dir()), watch=watch
+        Database(paths.database_path()),
+        CoverCache(paths.covers_dir()),
+        watch=watch,
+        secrets=secrets,
     )
 
 
@@ -63,6 +71,7 @@ def create_engine(
     engine.addImportPath(str(QML_DIR))
     engine.addImageProvider("icon", IconProvider(ICONS_DIR))
     engine.addImageProvider("covers", CoverProvider(controller.scanner.covers.directory))
+    engine.addImageProvider("opds", OpdsCoverProvider(controller.catalogs))
     backend = engine.singletonInstance("Avid", "Backend")
     if not isinstance(backend, QObject):
         raise RuntimeError("the Avid QML module has no Backend singleton")

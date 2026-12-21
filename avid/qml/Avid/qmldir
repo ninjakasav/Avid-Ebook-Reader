@@ -41,3 +41,9 @@ ReaderToolbar 1.0 ReaderToolbar.qml
 ReaderBottomBar 1.0 ReaderBottomBar.qml
 WebReaderPage 1.0 WebReaderPage.qml
 ReaderView 1.0 ReaderView.qml
+CatalogRow 1.0 CatalogRow.qml
+NavRow 1.0 NavRow.qml
+CatalogBookCard 1.0 CatalogBookCard.qml
+CatalogView 1.0 CatalogView.qml
+AddCatalogDialog 1.0 AddCatalogDialog.qml
+SignInDialog 1.0 SignInDialog.qml

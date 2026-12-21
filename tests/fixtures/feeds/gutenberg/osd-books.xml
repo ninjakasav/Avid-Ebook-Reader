@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the shape of gutenberg.org/catalog/osd-books.xml. -->
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+  <ShortName>Project Gutenberg</ShortName>
+  <Description>Search the Project Gutenberg ebook catalog.</Description>
+  <Url type="text/html" template="https://www.gutenberg.org/ebooks/search/?query={searchTerms}"/>
+  <Url type="application/atom+xml" template="https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}&amp;start_index={startIndex?}"/>
+</OpenSearchDescription>

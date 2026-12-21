@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-written in the shape of standardebooks.org/ebooks/opensearch. -->
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+	<ShortName>Standard Ebooks</ShortName>
+	<Description>Search Standard Ebooks.</Description>
+	<Url type="text/html" template="https://standardebooks.org/ebooks?query={searchTerms}"/>
+	<Url type="application/atom+xml;profile=opds-catalog;kind=acquisition" template="https://standardebooks.org/feeds/opds/all?query={searchTerms}"/>
+	<Url type="application/rss+xml" template="https://standardebooks.org/feeds/rss/all?query={searchTerms}"/>
+</OpenSearchDescription>

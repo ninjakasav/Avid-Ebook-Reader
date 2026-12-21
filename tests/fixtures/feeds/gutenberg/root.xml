@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-written in the shape of gutenberg.org/ebooks.opds/ (OPDS 1.1). -->
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+<id>https://www.gutenberg.org/ebooks.opds/</id>
+<updated>2026-12-01T00:00:00Z</updated>
+<title>Project Gutenberg</title>
+<subtitle>Free ebooks since 1971.</subtitle>
+<link rel="search" type="application/opensearchdescription+xml" title="Project Gutenberg Catalog Search" href="/catalog/osd-books.xml"/>
+<link rel="self" type="application/atom+xml;profile=opds-catalog" href="/ebooks.opds/"/>
+<link rel="start" type="application/atom+xml;profile=opds-catalog" href="/ebooks.opds/"/>
+<entry>
+  <updated>2026-12-01T00:00:00Z</updated>
+  <title>Popular</title>
+  <content type="text">Our most downloaded books.</content>
+  <id>https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads</id>
+  <link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/search.opds/?sort_order=downloads"/>
+</entry>
+<entry>
+  <updated>2026-12-01T00:00:00Z</updated>
+  <title>Latest Releases</title>
+  <content type="text">Books added in the last few days.</content>
+  <id>https://www.gutenberg.org/ebooks/search.opds/?sort_order=release_date</id>
+  <link type="application/atom+xml;profile=opds-catalog" rel="http://opds-spec.org/sort/new" href="/ebooks/search.opds/?sort_order=release_date"/>
+</entry>
+<entry>
+  <updated>2026-12-01T00:00:00Z</updated>
+  <title>Bookshelves</title>
+  <content type="text">Books grouped by theme.</content>
+  <id>https://www.gutenberg.org/ebooks/bookshelf.opds/</id>
+  <link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/bookshelf.opds/"/>
+</entry>
+</feed>

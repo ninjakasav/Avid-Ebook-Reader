@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-written in the shape of standardebooks.org/feeds/opds/subjects. -->
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:thr="http://purl.org/syndication/thread/1.0">
+	<id>https://standardebooks.org/feeds/opds/subjects</id>
+	<link href="/feeds/opds/subjects" rel="self" type="application/atom+xml;profile=opds-catalog;kind=navigation; charset=utf-8"/>
+	<link href="/feeds/opds" rel="start" type="application/atom+xml;profile=opds-catalog;kind=navigation; charset=utf-8"/>
+	<link href="/feeds/opds" rel="up" type="application/atom+xml;profile=opds-catalog;kind=navigation; charset=utf-8"/>
+	<link href="/ebooks/opensearch" rel="search" type="application/opensearchdescription+xml; charset=utf-8"/>
+	<title>Standard Ebooks by Subject</title>
+	<updated>2026-12-01T00:00:00Z</updated>
+	<entry>
+		<title>Adventure</title>
+		<link href="/feeds/opds/subjects/adventure" rel="subsection" type="application/atom+xml;profile=opds-catalog;kind=acquisition; charset=utf-8" thr:count="98"/>
+		<id>https://standardebooks.org/feeds/opds/subjects/adventure</id>
+		<updated>2026-12-01T00:00:00Z</updated>
+		<content type="text">Standard Ebooks tagged with “adventure.”</content>
+	</entry>
+	<entry>
+		<title>Fiction</title>
+		<link href="/feeds/opds/subjects/fiction" rel="subsection" type="application/atom+xml;profile=opds-catalog;kind=acquisition; charset=utf-8" thr:count="214"/>
+		<id>https://standardebooks.org/feeds/opds/subjects/fiction</id>
+		<updated>2026-12-01T00:00:00Z</updated>
+		<content type="text">Standard Ebooks tagged with “fiction,” most-recently-released first.</content>
+	</entry>
+	<entry>
+		<title>Philosophy</title>
+		<link href="/feeds/opds/subjects/philosophy" rel="subsection" type="application/atom+xml;profile=opds-catalog;kind=acquisition; charset=utf-8" thr:count="41"/>
+		<id>https://standardebooks.org/feeds/opds/subjects/philosophy</id>
+		<updated>2026-12-01T00:00:00Z</updated>
+		<content type="text">Standard Ebooks tagged with “philosophy.”</content>
+	</entry>
+	<entry>
+		<title>Science Fiction</title>
+		<link href="/feeds/opds/subjects/science-fiction" rel="subsection" type="application/atom+xml;profile=opds-catalog;kind=acquisition; charset=utf-8" thr:count="77"/>
+		<id>https://standardebooks.org/feeds/opds/subjects/science-fiction</id>
+		<updated>2026-12-01T00:00:00Z</updated>
+		<content type="text">Standard Ebooks tagged with “science fiction.”</content>
+	</entry>
+</feed>

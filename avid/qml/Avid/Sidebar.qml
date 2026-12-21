@@ -15,6 +15,7 @@ Rectangle {
     signal addCatalogRequested
     signal downloadsRequested
     signal removeLibraryRequested(int libraryId, string name)
+    signal signInRequested(int catalogId)
 
     implicitWidth: Theme.sidebarWidth
     color: Theme.bgSurface
@@ -151,7 +152,7 @@ Rectangle {
                         count: libraryItem.bookCount
                         scanDone: libraryItem.scanDone
                         scanTotal: libraryItem.scanTotal
-                        selected: libraryItem.isCurrent && root.app.currentShelf === ""
+                        selected: libraryItem.isCurrent && root.app.currentShelf === "" && !root.app.catalogs.active
                         expandable: libraryItem.useShelves && (!libraryItem.isCurrent || root.app.shelves.count > 0)
                         expanded: libraryItem.showShelves
                         onClicked: root.app.selectLibrary(libraryItem.libraryId)
@@ -198,7 +199,7 @@ Rectangle {
                                     required expanded
 
                                     width: shelfColumn.width
-                                    selected: path === root.app.currentShelf
+                                    selected: path === root.app.currentShelf && !root.app.catalogs.active
                                     onClicked: root.app.selectShelf(path)
                                     onToggled: root.app.toggleShelf(path)
                                 }
@@ -227,6 +228,64 @@ Rectangle {
                 actionToolTip: qsTr("Add catalog")
                 onActionClicked: root.addCatalogRequested()
             }
+
+            Repeater {
+                model: root.app.catalogs.catalogs
+
+                CatalogRow {
+                    id: catalogRow
+
+                    required property int catalogId
+                    required name
+                    required status
+                    required error
+
+                    width: navColumn.width
+                    selected: catalogId === root.app.catalogs.currentCatalogId
+                    onClicked: root.app.catalogs.selectCatalog(catalogId)
+                    onRightClicked: (x, y) => {
+                        catalogMenu.catalogId = catalogRow.catalogId
+                        catalogMenu.popup(catalogRow, x, y)
+                    }
+                }
+            }
+
+            Text {
+                x: Theme.space2
+                width: navColumn.width - 2 * Theme.space2
+                topPadding: Theme.space1
+                visible: root.app.catalogs.catalogs.count === 0
+                text: qsTr("Add an OPDS feed to browse and download books.")
+                font: Theme.fontUiSmall
+                color: Theme.textMuted
+                wrapMode: Text.Wrap
+                renderType: Text.NativeRendering
+            }
+        }
+    }
+
+    Menu {
+        id: catalogMenu
+
+        property int catalogId: -1
+
+        MenuItem {
+            text: qsTr("Refresh")
+            onTriggered: {
+                root.app.catalogs.selectCatalog(catalogMenu.catalogId)
+                root.app.catalogs.refresh()
+            }
+        }
+
+        MenuItem {
+            text: qsTr("Sign in…")
+            onTriggered: root.signInRequested(catalogMenu.catalogId)
+        }
+
+        MenuItem {
+            text: qsTr("Remove catalog")
+            destructive: true
+            onTriggered: root.app.catalogs.removeCatalog(catalogMenu.catalogId)
         }
     }
 
