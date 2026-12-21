@@ -141,6 +141,19 @@ reading_state(book_id PK FK, position TEXT,   -- EPUB CFI
               fraction REAL, last_opened_at, finished BOOL)
 bookmarks(id PK, book_id FK, position, label, created_at)
 
+annotations(id PK, book_id FK, uid TEXT UNIQUE,  -- uid: stable id shared with the note server
+            kind TEXT CHECK(kind IN ('highlight','note')),
+            cfi TEXT,            -- range CFI (highlight) or point CFI (note); NULL = not placed
+            xpointer TEXT,       -- the same place for KOReader, EPUB/KEPUB only
+            quote TEXT,          -- the highlighted passage
+            body TEXT,           -- the note, Markdown
+            color TEXT,          -- yellow | green | blue | pink
+            chapter TEXT, page INT, fraction REAL,
+            created_at, updated_at, deleted_at)   -- deleted_at: tombstone until synced
+
+note_links(book_id PK FK, service TEXT, remote_id TEXT,
+           remote_updated_at TEXT, base TEXT)     -- base: the last synced document, for merging
+
 catalogs(id PK, name, url, version TEXT,      -- 'opds1' | 'opds2', detected
          auth TEXT,                           -- 'none' | 'basic'
          username, status, last_ok_at, sort_order)
@@ -415,7 +428,70 @@ Interface customization beyond the reader's paper themes.
 - **Settings → Appearance:** mode as a segmented choice, accent swatches (Tab stops, radio buttons for screen readers) and Custom…. `tools/screenshot.py --mode --accent` for screenshots.
 - Not in the design file: the Light and OLED palettes were made in code; adding them to Avid.figcraft as variable modes is left to do.
 
-Rough total: **6–9 weeks** for one developer up to M5, plus about two weeks for M6 and M7.
+### M8 · Highlights, notes and note sync (2–2.5 weeks)
+Highlight passages and write notes while reading, keep them in a notes sidebar, and sync them to a note server. Blinko is the first service; the sync layer is pluggable so others (Memos, Joplin, Obsidian via a folder, …) can be added without touching the reader.
+
+**In the reader**
+- **Highlighting:** selecting text opens a small selection menu above it: four highlight colours (yellow, green, blue, pink), Note, Copy. A highlight is drawn by foliate's overlayer (`draw-annotation` with `Overlayer.highlight`), its colour mixed per paper theme so it reads on Paper, Night and OLED alike. Clicking a highlight (`show-annotation`) opens the same menu to change the colour, add or edit its note, or remove it.
+- **Notes:** a note is either attached to a highlight or stands alone at a place in the book ("Note on this page" from the sidebar, or Note in the selection menu with an empty selection). Notes are Markdown, written in plain text and shown rendered in the sidebar.
+- **Positions:** each annotation keeps a range CFI, the chapter title, the page number shown in the reader (as bookmarks do) and the fraction, and for EPUB/KEPUB also the XPointer (`xpointer.js` from M6), so KOReader highlights can be exchanged later.
+- **Notes sidebar:** a collapsible panel on the right of the reader (toolbar button and Ctrl+Shift+N; open or closed is remembered). The page reflows beside it rather than being covered. From top to bottom: a filter (All · Highlights · Notes) and a search field; a "New note on this page" composer; the entries in book order, grouped under chapter headings, each showing its colour bar, the quoted passage, the note and its page — clicking one goes to that place, as a bookmark does, and briefly flashes the highlight; editing happens in place (Edit / Delete on hover or focus, Ctrl+Return to save, Escape to cancel). At the bottom, the sync status ("Synced with Blinko · 2 min ago", "Offline — will sync later", or the error with "Sync now"). Empty state: how to highlight. Keyboard reachable throughout, like the bookmarks popover.
+- **Library:** books with annotations show a small note count in the book's menu; "Export notes…" saves the same Markdown document to a file (it falls out of the serializer below).
+
+**The per-book document**
+One note on the server per book, readable as a normal note in Blinko and editable there:
+
+```markdown
+# Dune · Frank Herbert
+#avid/books
+
+## The Desert Planet · p. 42
+> I must not fear. Fear is the mind-killer.
+
+The litany as a breathing exercise — compare chapter 9.
+<!-- avid:h 7f3c2a yellow epubcfi(/6/14!/4/2/10,/1:0,/1:41) 2026-12-21T10:04Z -->
+
+## The Desert Planet · p. 57
+A note on its own, at this page.
+<!-- avid:n 91b0de epubcfi(/6/14!/4/2/38/1:0) 2026-12-21T10:12Z -->
+
+<!-- avid:book md5=2c3e…f1 id=urn:isbn:9780441172719 v=1 -->
+```
+
+- Each entry ends with a marker comment carrying its uid, kind, colour, CFI and time; Markdown renderers hide it, and the visible text stays clean. The last line ties the note to the book: KOReader's partial MD5 (the same file on every device, from M6) and the book's identifier.
+- `avid/core/notesync/document.py` renders and parses this format and knows nothing about any service. Parsing is forgiving: text edited in Blinko is taken back as the entry's note; text added by hand without a marker becomes a new unplaced note (listed under "Not placed" in the sidebar, given a uid on the next push); a marker whose CFI no longer resolves keeps the entry, unplaced.
+
+**Sync**
+- **Pluggable services:** `avid/core/notesync/base.py` defines `NoteService` — `check()` (sign-in test), `find(book_key)`, `get(remote_id)`, `put(remote_id | None, content, book_key) → RemoteNote(id, content, updated_at)` and `trashed(remote)` — plus `NoteSyncError(kind)` with the kinds M6 uses (`auth`, `offline`, `server`, `not_found`). Services register by name in `notesync/__init__.py`; Settings lists what is registered. Everything else (document, merge, scheduling) is shared.
+- **Merging:** three-way, per entry, by uid: the local annotations, the remote document and `note_links.base` (the document as last synced). Changed on one side → take it; changed on both → keep the newer edit and put the other text under it as "(conflicting edit from <device>)", never dropping text; deleted on one side and untouched on the other → delete; deleted on one side and edited on the other → keep the edit. `avid/core/notesync/merge.py`, pure functions, tested on their own.
+- **When:** pull when a book opens and when the sidebar opens; push a few seconds after an edit settles (at most every 30 s), on closing the book and on quit, as M6 does. "Sync now" in the sidebar. Offline or failing servers never block reading or editing; the sidebar shows the state, Settings shows the error once.
+- **Finding the note:** `note_links` remembers the remote id. Without one (a new device, a reinstall) the service searches for the book marker before creating a note, so one book never gets two notes. A note trashed or archived on the server unlinks the book; the next edit creates a fresh one.
+- **Scope:** bookmarks stay local (separate from notes) for now; reading position keeps going through KOReader sync.
+
+**Blinko** (`avid/core/notesync/blinko.py`), from the API reference (blinko.apidocumentation.com, a tRPC API with an OpenAPI front):
+- Base `<server>/api`, `Authorization: Bearer <access token>`. The user creates the token in Blinko's settings and pastes it in Avid; it is kept in the keyring (`notesync:blinko`). Avid never handles the Blinko password (`/v1/user/login` is not used).
+- `POST /v1/note/upsert` `{content, type, id?, metadata}` creates or updates; `POST /v1/note/detail` `{id}` returns `content`, `metadata`, `updatedAt`, `isRecycle`, `isArchived`; `POST /v1/note/list` `{searchText, type, page, size}` finds the book's note by its marker; `GET /v1/tags/list` checks the tag exists.
+- `metadata` mirrors the book marker (`{"avid": {"md5", "id", "v"}}`) where the server keeps it; the marker in the content stays the source of truth, so a service without metadata works the same.
+- **To confirm on a real Blinko server before building on it** (the reference doesn't say): which `type` number is a "note" rather than a "blinko" flash note (0/1/2); what `upsert` returns (the schema shows `null`, so the id may have to be looked up after creating); whether `#avid/books` in the content becomes a tag, as Blinko's editor does; whether `metadata` is stored as given; any size limit on `content` (a book with 500 highlights is about 100 KB).
+- Plain http only for local hosts, answers capped (2 MB), timeouts as in M6.
+
+**Settings → Notes sync:** service (None or Blinko), server URL, access token, Connect (runs `check()`), Disconnect, the tag notes are filed under (default `avid/books`) and "Sync automatically".
+
+**Design first:** frames in Avid.figcraft for the selection menu, the highlight menu, the notes sidebar (open, editing, empty, offline and error) and the Settings section, in all three modes.
+
+**Tests:** the document format round-trips (render → parse → render is stable; hand edits, missing markers and unknown text parse as described); the merge table, case by case; `BlinkoService` against a fixture server like M6's (create, find by marker, update, trashed note, auth and offline errors); the reader: selecting text creates a highlight drawn on the page and listed in the sidebar, clicking an entry moves to its page, editing a note saves and schedules a push; screenshots of the sidebar in each mode.
+
+**Order:** migration and annotation store → reader highlighting and the selection menu → notes sidebar → document format and merge → Blinko service and Settings → sync scheduling and status → export.
+
+**As built (2026-12-21):**
+- Design: frame 14 "Reader — Notes & highlights" in Avid.figcraft (the sidebar, the highlights on the page, the selection menu, the toolbar's Notes button) and the new `Icon/Notes`. The Settings section follows the KOReader one in code.
+- `avid/core/annotations.py` (migration 0007: `annotations`, `note_links`), `avid/core/notesync/` (`document.py`, `merge.py`, `base.py`, `blinko.py`, a registry in `__init__.py`), `avid/ui/notes.py` (the open book's list, the menu, sync timing) and `avid/ui/notesync.py` (`app.noteSync`: the account and each book's sync on the job pool).
+- Marker comments carry JSON (`<!-- avid {"u":…,"k":"h","c":…,"cfi":…,"ch":…,"p":…,"f":…,"t":…,"m":…} -->`, with "--" escaped), which survives any text in CFIs and chapter titles. A book with no annotations makes no note on the server.
+- A sync running while the reader edits keeps those edits and runs again; a note deleted on the server stays deleted unless this device has new changes for it.
+- Highlights are drawn with foliate's overlayer, multiplied into light paper and laid over dark paper. A page turn or resize closes the selection menu.
+- Not done yet: "Export notes…" from the library, and a run against a real Blinko server (the open questions above still stand). Blinko is assumed to take type 1 as a note and to file `#avid/books` as a tag.
+
+Rough total: **6–9 weeks** for one developer up to M5, plus about two weeks for M6 and M7, and two to two and a half for M8.
 
 ---
 
@@ -438,6 +514,8 @@ Rough total: **6–9 weeks** for one developer up to M5, plus about two weeks fo
 | DRM books | Can't be opened | Shown as "Purchase only". Never downloaded as broken files. |
 | Basic auth over http | Credentials sent in clear text | Allowed for local hosts with a warning; for public hosts, require confirmation |
 | Very large CBZ | Memory use | Stream zip members |
+| Blinko API | The reference is generated from tRPC and leaves the note `type` values, the `upsert` answer and `metadata` handling unsaid | Confirm on a real server first; keep everything Blinko-specific in `blinko.py` |
+| Notes edited in two places | The same entry changed in Avid and in Blinko between syncs | Three-way merge per entry; keep both texts rather than drop one |
 
 ---
 

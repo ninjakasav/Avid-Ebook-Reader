@@ -18,6 +18,7 @@ from avid.core.opds.catalogs import Secrets
 from avid.ui.controller import AppController
 from tests.core import books
 from tests.core.test_kosync import Server
+from tests.core.test_notesync import Blinko
 from tests.ui.test_qml import qml_messages  # noqa: F401  (fixture)
 
 
@@ -31,6 +32,7 @@ def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
         watch=False,
         secrets=Secrets(memory=True),
         sync_transport=httpx.MockTransport(Server()),
+        notes_transport=httpx.MockTransport(Blinko()),
     )
     with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
         controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
@@ -147,4 +149,37 @@ def test_registering_for_koreader_sync(qtbot, ui):
     QMetaObject.invokeMethod(find_item(content, "syncSignOut"), "clicked")
     assert not controller.sync.signedIn
     assert find_item(content, "syncPasswordField").property("text") == ""
+    assert messages == []
+
+
+def test_connecting_to_blinko(qtbot, ui):
+    window, controller, messages, _engine = ui
+    dialog = find(window, "settingsDialog")
+    QMetaObject.invokeMethod(dialog, "open")
+    qtbot.waitUntil(lambda: dialog.property("opened"), timeout=2000)
+    content = dialog.property("contentItem")
+    assert isinstance(content, QQuickItem)
+    find_item(content, "notesServerField").setProperty("text", "notes.example.com")
+    token = find_item(content, "notesTokenField")
+    token.setProperty("text", "wrong")
+    QMetaObject.invokeMethod(find_item(content, "notesConnect"), "clicked")
+    qtbot.waitUntil(lambda: controller.noteSync.statusIsError, timeout=5000)
+    assert "token" in find_item(content, "notesStatus").property("text")
+
+    token.setProperty("text", "tok")
+    QMetaObject.invokeMethod(find_item(content, "notesConnect"), "clicked")
+    qtbot.waitUntil(lambda: controller.noteSync.connected, timeout=5000)
+    qtbot.wait(100)
+    assert not find_item(content, "notesServerField").property("visible")
+    assert find_item(content, "notesAutoSwitch").property("visible")
+    tag = find_item(content, "notesTagField")
+    assert tag.property("text") == "#avid/books"
+    tag.setProperty("text", "#reading notes")
+    QMetaObject.invokeMethod(tag, "editingFinished")
+    assert controller.noteSync.tag == "reading-notes"
+    shot(window, "settings-notes.png")
+
+    QMetaObject.invokeMethod(find_item(content, "notesDisconnect"), "clicked")
+    assert not controller.noteSync.connected
+    assert find_item(content, "notesTokenField").property("text") == ""
     assert messages == []

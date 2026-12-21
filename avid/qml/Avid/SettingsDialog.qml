@@ -12,6 +12,7 @@ Dialog {
 
     readonly property var app: Backend.app
     readonly property var sync: Backend.app.sync
+    readonly property var noteSync: app.noteSync
     readonly property var look: Backend.app.appearance
     required property bool useSystemTitleBar
 
@@ -307,7 +308,7 @@ Dialog {
                     Layout.columnSpan: 2
                     Layout.fillWidth: true
                     placeholderText: qsTr("Sync server")
-                    text: dialog.sync.server
+                    Component.onCompleted: text = dialog.sync.server
                     inputMethodHints: Qt.ImhUrlCharactersOnly
                 }
 
@@ -317,7 +318,7 @@ Dialog {
                     objectName: "syncUserField"
                     Layout.fillWidth: true
                     placeholderText: qsTr("User name")
-                    text: dialog.sync.username
+                    Component.onCompleted: text = dialog.sync.username
                 }
 
                 TextField {
@@ -410,6 +411,141 @@ Dialog {
                     placeholderText: qsTr("Device name")
                     text: dialog.sync.deviceName
                     onEditingFinished: dialog.sync.setDeviceName(text)
+                }
+            }
+
+            SectionLabel {
+                text: qsTr("NOTES SYNC")
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                text: dialog.noteSync.connected
+                      ? qsTr("Connected to %1 at %2. Each book's highlights and notes are one note there, tagged #%3.")
+                            .arg(dialog.noteSync.serviceLabel)
+                            .arg(dialog.noteSync.server.replace(/^https?:\/\//, ""))
+                            .arg(dialog.noteSync.tag)
+                      : qsTr("Keep your highlights and notes on a note server, one note per book. Make an access token in Blinko's settings and paste it here.")
+                font: Theme.fontUiSmall
+                color: Theme.textSecondary
+                wrapMode: Text.Wrap
+                renderType: Text.NativeRendering
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                visible: !dialog.noteSync.connected
+                columns: 2
+                columnSpacing: Theme.space3
+                rowSpacing: Theme.space2
+
+                Select {
+                    id: notesService
+
+                    objectName: "notesServiceSelect"
+                    Layout.preferredWidth: 140
+                    label: qsTr("Service")
+                    model: dialog.noteSync.serviceChoices
+                    textRole: "text"
+                    valueRole: "value"
+                    currentIndex: 0
+                }
+
+                TextField {
+                    id: notesServer
+
+                    objectName: "notesServerField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Server address")
+                    // Filled once: a failed attempt must not wipe what was typed.
+                    Component.onCompleted: text = dialog.noteSync.server
+                    inputMethodHints: Qt.ImhUrlCharactersOnly
+                }
+
+                TextField {
+                    id: notesToken
+
+                    objectName: "notesTokenField"
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Access token")
+                    echoMode: TextInput.Password
+                    passwordCharacter: "•"
+                    onAccepted: dialog.noteSync.connectService(notesService.currentValue, notesServer.text, text)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                spacing: Theme.space2
+
+                Button {
+                    objectName: "notesConnect"
+                    visible: !dialog.noteSync.connected
+                    enabled: !dialog.noteSync.busy
+                    kind: "secondary"
+                    text: qsTr("Connect")
+                    onClicked: dialog.noteSync.connectService(notesService.currentValue, notesServer.text, notesToken.text)
+                }
+
+                Button {
+                    objectName: "notesDisconnect"
+                    visible: dialog.noteSync.connected
+                    kind: "secondary"
+                    text: qsTr("Disconnect")
+                    onClicked: {
+                        notesToken.text = ""
+                        dialog.noteSync.disconnectService()
+                    }
+                }
+
+                Text {
+                    objectName: "notesStatus"
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Theme.space2
+                    text: dialog.noteSync.status
+                    font: Theme.fontUiSmall
+                    color: dialog.noteSync.statusIsError ? Theme.statusError : Theme.textMuted
+                    wrapMode: Text.Wrap
+                    renderType: Text.NativeRendering
+                }
+            }
+
+            OptionSwitch {
+                objectName: "notesAutoSwitch"
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                visible: dialog.noteSync.connected
+                checked: dialog.noteSync.auto
+                text: qsTr("Sync automatically")
+                note: qsTr("Fetch a book's note when you open it, and send your changes a few seconds after you make them.")
+                onToggled: dialog.noteSync.setAuto(checked)
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                visible: dialog.noteSync.connected
+                spacing: Theme.space3
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("The tag new notes are filed under.")
+                    font: Theme.fontUiSmall
+                    color: Theme.textSecondary
+                    wrapMode: Text.Wrap
+                    renderType: Text.NativeRendering
+                }
+
+                TextField {
+                    objectName: "notesTagField"
+                    Layout.preferredWidth: 200
+                    placeholderText: qsTr("Tag")
+                    text: "#" + dialog.noteSync.tag
+                    onEditingFinished: dialog.noteSync.setTag(text)
                 }
             }
 

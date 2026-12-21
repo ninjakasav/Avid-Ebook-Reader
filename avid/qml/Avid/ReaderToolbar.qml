@@ -1,7 +1,7 @@
 import QtQuick
 
-// Design component "Reader toolbar" (frames 04–06): bookmarks on the left, the page
-// field in the middle, theme, search and fonts on the right. The back button is not
+// Design component "Reader toolbar" (frames 04–06, 14): bookmarks on the left, the page
+// field in the middle, notes, theme, search and fonts on the right. The back button is not
 // in the design; Esc does the same.
 Rectangle {
     id: root
@@ -12,6 +12,7 @@ Rectangle {
     readonly property alias appearanceButton: appearanceButton
     readonly property alias searchButton: searchButton
     readonly property alias fontsButton: fontsButton
+    readonly property alias notesButton: notesButton
     readonly property alias pageField: pageField
 
     signal backClicked
@@ -19,6 +20,7 @@ Rectangle {
     signal appearanceClicked
     signal searchClicked
     signal fontsClicked
+    signal notesClicked
 
     implicitHeight: 48
     color: Theme.bgSurface
@@ -95,6 +97,16 @@ Rectangle {
         anchors.rightMargin: Theme.space6
         y: 10
         spacing: Theme.space2
+
+        IconButton {
+            id: notesButton
+
+            objectName: "readerNotes"
+            iconName: "notes"
+            active: root.reader.notesController.open
+            toolTip: qsTr("Notes and highlights (Ctrl+Shift+N)")
+            onClicked: root.notesClicked()
+        }
 
         IconButton {
             id: appearanceButton

@@ -8,7 +8,7 @@ import QtQuick.Layouts
 Item {
     id: root
 
-    readonly property var iconNames: ["plus", "refresh", "panel-collapse", "panel-expand", "bookmark", "bookmark-filled", "library", "minimize", "maximize", "close", "search", "palette", "fonts", "chevron-left", "chevron-right", "chevron-down", "folder", "catalog", "warning", "download", "check", "lock", "settings"]
+    readonly property var iconNames: ["plus", "refresh", "panel-collapse", "panel-expand", "bookmark", "bookmark-filled", "library", "minimize", "maximize", "close", "search", "palette", "fonts", "chevron-left", "chevron-right", "chevron-down", "folder", "catalog", "warning", "download", "check", "lock", "settings", "notes"]
 
     component SectionTitle: Text {
         Layout.topMargin: Theme.space8
