@@ -39,18 +39,31 @@ jobs:
       - name: Install Flatpak tools
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo add-apt-repository -y ppa:flatpak/stable
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends flatpak flatpak-builder appstream
+          sudo apt-get install -y -q --no-install-recommends flatpak appstream
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          # Ubuntu's flatpak-builder is old; Flathub's is what local builds use.
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+          flatpak --version
+          flatpak run org.flatpak.Builder --version
 
       - name: Check the AppStream metadata
         run: appstreamcli validate --no-net packaging/io.github.ninjakasav.Avid.metainfo.xml
 
+      # A failed build's last lines go into the run's error annotation, which anyone
+      # can read; the full log needs a signed-in admin.
       - name: Build
+        shell: bash
         run: |
-          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse \
-            --force-clean --repo=build/flatpak-repo --state-dir=build/flatpak-state \
-            build/flatpak packaging/flatpak/io.github.ninjakasav.Avid.yml
+          set -o pipefail
+          if ! flatpak run org.flatpak.Builder --user --install-deps-from=flathub --disable-rofiles-fuse \
+              --force-clean --repo=build/flatpak-repo --state-dir=build/flatpak-state \
+              build/flatpak packaging/flatpak/io.github.ninjakasav.Avid.yml 2>&1 | tee build.log; then
+            tail -n 40 build.log | sed 's/%/%25/g' | awk 'BEGIN { ORS = "%0A" } { print }' \
+              | { printf '::error title=flatpak-builder failed::'; cat; echo; }
+            exit 1
+          fi
 
       - name: Bundle
         run: |
