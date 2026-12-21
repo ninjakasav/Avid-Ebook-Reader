@@ -15,6 +15,7 @@ Rectangle {
     signal addCatalogRequested
     signal removeLibraryRequested(int libraryId, string name)
     signal signInRequested(int catalogId)
+    signal settingsRequested
 
     implicitWidth: Theme.sidebarWidth
     color: Theme.bgSurface
@@ -136,6 +137,7 @@ Rectangle {
                     required property bool useShelves
                     required property int scanDone
                     required property int scanTotal
+                    required property bool watch
 
                     readonly property bool isCurrent: libraryId === root.app.currentLibraryId
                     readonly property bool showShelves: isCurrent && root.shelvesOpen && root.app.shelves.count > 0
@@ -164,6 +166,7 @@ Rectangle {
                         onRightClicked: (x, y) => {
                             libraryMenu.libraryId = libraryItem.libraryId
                             libraryMenu.libraryName = libraryItem.name
+                            libraryMenu.watching = libraryItem.watch
                             libraryMenu.popup(libraryRow, x, y)
                         }
                     }
@@ -293,10 +296,16 @@ Rectangle {
 
         property int libraryId: -1
         property string libraryName
+        property bool watching: false
 
         MenuItem {
             text: qsTr("Rescan")
             onTriggered: root.app.rescan(libraryMenu.libraryId)
+        }
+
+        MenuItem {
+            text: libraryMenu.watching ? qsTr("Stop watching the folder") : qsTr("Watch the folder for changes")
+            onTriggered: root.app.setWatch(libraryMenu.libraryId, !libraryMenu.watching)
         }
 
         MenuItem {
@@ -344,6 +353,13 @@ Rectangle {
                 iconName: "refresh"
                 toolTip: qsTr("Rescan libraries")
                 onClicked: root.app.rescanAll()
+            }
+
+            IconButton {
+                objectName: "settingsButton"
+                iconName: "settings"
+                toolTip: qsTr("Settings")
+                onClicked: root.settingsRequested()
             }
         }
 

@@ -6,7 +6,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-# Formats Avid indexes. MOBI/AZW are indexed by their PalmDB name until M5.
+# Formats Avid indexes.
 FORMAT_BY_SUFFIX = {
     ".epub": "epub",
     ".kepub": "kepub",

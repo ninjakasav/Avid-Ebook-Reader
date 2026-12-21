@@ -12,6 +12,10 @@ SidebarRow {
     readonly property bool locked: status === "locked"
     readonly property bool failed: status === "error"
 
+    accessibleName: locked ? qsTr("%1 catalog, signed out").arg(name)
+                  : failed ? qsTr("%1 catalog, can't be reached").arg(name)
+                  : qsTr("%1 catalog").arg(name)
+
     Icon {
         x: 26
         y: 6

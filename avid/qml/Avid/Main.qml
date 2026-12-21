@@ -9,7 +9,7 @@ Window {
     required property string startPage   // "library" | "gallery"
     property string page: startPage
     property bool sidebarCollapsed: Backend.app.setting("sidebar.collapsed", "false") === "true"
-    property bool useSystemTitleBar: false
+    property bool useSystemTitleBar: Backend.app.setting("window.systemTitleBar", "false") === "true"
 
     readonly property bool frameless: !useSystemTitleBar
     readonly property bool edgeToEdge: visibility === Window.Maximized || visibility === Window.FullScreen
@@ -25,6 +25,7 @@ Window {
                                                        : (Backend.app.current.title ?? qsTr("Library")))
 
     onSidebarCollapsedChanged: Backend.app.setSetting("sidebar.collapsed", sidebarCollapsed ? "true" : "false")
+    onUseSystemTitleBarChanged: Backend.app.setSetting("window.systemTitleBar", useSystemTitleBar ? "true" : "false")
     color: Theme.bgWindow
     flags: frameless ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
 
@@ -69,6 +70,7 @@ Window {
                 onRemoveLibraryRequested: (libraryId, name) => appWindow.confirmRemove(libraryId, name)
                 onAddCatalogRequested: addCatalogDialog.open()
                 onSignInRequested: (catalogId) => appWindow.signIn(catalogId)
+                onSettingsRequested: settingsDialog.open()
 
                 Behavior on opacity {
                     NumberAnimation { duration: Theme.animationDuration }
@@ -81,6 +83,7 @@ Window {
                 opacity: appWindow.sidebarCollapsed ? 1 : 0
                 visible: opacity > 0
                 onExpandRequested: appWindow.sidebarCollapsed = false
+                onSettingsRequested: settingsDialog.open()
 
                 Behavior on opacity {
                     NumberAnimation { duration: Theme.animationDuration }
@@ -223,6 +226,19 @@ Window {
         window: appWindow
         enabled: appWindow.frameless && !appWindow.edgeToEdge
         visible: enabled
+    }
+
+    SettingsDialog {
+        id: settingsDialog
+
+        useSystemTitleBar: appWindow.useSystemTitleBar
+        onSystemTitleBarToggled: (on) => appWindow.useSystemTitleBar = on
+    }
+
+    Shortcut {
+        sequence: "Ctrl+,"
+        enabled: !Backend.app.reader.active
+        onActivated: settingsDialog.open()
     }
 
     Shortcut {

@@ -93,6 +93,9 @@ Rectangle {
             property real fraction: 0
 
             objectName: "readerTrack"
+            Accessible.role: Accessible.Slider
+            Accessible.name: qsTr("Position in book")
+            Accessible.description: qsTr("%1% read").arg(Math.round(root.shownFraction * 100))
             anchors.fill: parent
             anchors.topMargin: 12
             anchors.bottomMargin: 12
@@ -119,6 +122,10 @@ Rectangle {
         font: Theme.fontUiCaption
         color: chapterMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
         renderType: Text.NativeRendering
+
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Contents, at %1").arg(root.reader.chapter)
+        Accessible.onPressAction: root.chapterClicked()
 
         MouseArea {
             id: chapterMouse

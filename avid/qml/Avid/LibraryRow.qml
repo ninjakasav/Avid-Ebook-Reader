@@ -17,6 +17,15 @@ SidebarRow {
 
     signal toggled
 
+    accessibleName: offline ? qsTr("%1, offline").arg(name)
+                  : count === 1 ? qsTr("%1, 1 book").arg(name)
+                  : qsTr("%1, %2 books").arg(name).arg(count.toLocaleString(Qt.locale(), "f", 0))
+    Accessible.description: expandable ? (expanded ? qsTr("Expanded") : qsTr("Collapsed")) : ""
+    onExpandKey: (open) => {
+        if (expandable && expanded !== open)
+            toggled()
+    }
+
     TreeChevron {
         visible: root.expandable
         open: root.expanded

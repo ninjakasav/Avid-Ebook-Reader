@@ -81,6 +81,11 @@ Item {
     }
 
     Keys.onReturnPressed: root.clicked()
+    Keys.onEnterPressed: root.clicked()
     Keys.onSpacePressed: root.clicked()
     activeFocusOnTab: true
+    Accessible.role: Accessible.Link
+    Accessible.name: countText.length > 0 ? qsTr("%1, %2").arg(title).arg(countText) : title
+    Accessible.description: summary
+    Accessible.onPressAction: root.clicked()
 }

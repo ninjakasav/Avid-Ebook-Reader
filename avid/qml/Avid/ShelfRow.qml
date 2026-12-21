@@ -12,6 +12,13 @@ SidebarRow {
 
     signal toggled
 
+    accessibleName: root.name
+    Accessible.description: hasChildren ? (expanded ? qsTr("Expanded") : qsTr("Collapsed")) : ""
+    onExpandKey: (open) => {
+        if (hasChildren && expanded !== open)
+            toggled()
+    }
+
     implicitWidth: 216
 
     TreeChevron {

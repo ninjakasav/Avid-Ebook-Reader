@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ninjakasav.Avid</id>
+  <name>Avid</name>
+  <summary>Read your ebook libraries and OPDS catalogs</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.ninjakasav">
+    <name>Avid contributors</name>
+  </developer>
+  <description>
+    <p>
+      Avid is a reader for the ebooks you keep in folders. Each folder is a library:
+      Avid indexes the books in it without moving or changing them, groups the formats
+      of one book together, and shows shelves from folders, series or genres.
+    </p>
+    <ul>
+      <li>EPUB, KEPUB, MOBI, AZW3, FB2 and CBZ</li>
+      <li>Paged, two-column and continuous layouts, with themes and reading fonts,
+        including OpenDyslexic and Atkinson Hyperlegible</li>
+      <li>Browse OPDS 1.2 and 2.0 catalogs and download books into a library</li>
+      <li>Reading progress and bookmarks that survive renaming and moving files</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.ninjakasav.Avid.desktop</launchable>
+  <url type="homepage">https://github.com/ninjakasav/avid-ebook-reader</url>
+  <url type="vcs-browser">https://github.com/ninjakasav/avid-ebook-reader</url>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">960</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <categories>
+    <category>Office</category>
+    <category>Viewer</category>
+  </categories>
+  <releases>
+    <release version="0.1.0" date="2026-12-20">
+      <description>
+        <p>First release: libraries, the reader, OPDS catalogs and downloads.</p>
+      </description>
+    </release>
+  </releases>
+</component>

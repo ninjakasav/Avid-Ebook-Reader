@@ -27,7 +27,8 @@ from avid.core.metadata import BookMeta, MetadataError, format_of, read_metadata
 # 2: EPUBs with only obfuscated fonts are readable.
 # 3: tags, Calibre metadata.opf sidecars, formats grouped into books.
 # 4: publication year and author sort name.
-SCANNER_VERSION = "5"
+# 6: MOBI/AZW3 EXTH metadata and covers.
+SCANNER_VERSION = "6"
 FINGERPRINT_CHUNK = 64 * 1024
 WRITE_BATCH = 200
 ARTICLES = ("the ", "a ", "an ")

@@ -9,6 +9,8 @@ T.ComboBox {
 
     property string label: ""
 
+    Accessible.name: label.length > 0 ? qsTr("%1: %2").arg(label).arg(displayText) : displayText
+
     implicitWidth: 200
     implicitHeight: 32
     leftPadding: Theme.space3

@@ -8,6 +8,8 @@ Item {
     property string text
     property string note
 
+    signal toggled  // by the user, not by a binding
+
     implicitWidth: 472
     implicitHeight: noteText.y + noteText.implicitHeight
 
@@ -15,6 +17,8 @@ Item {
         id: toggle
 
         y: 2
+        Accessible.name: root.text
+        onToggled: root.toggled()
     }
 
     Text {
@@ -26,7 +30,10 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            onClicked: toggle.toggle()
+            onClicked: {
+                toggle.toggle()
+                root.toggled()
+            }
         }
     }
 

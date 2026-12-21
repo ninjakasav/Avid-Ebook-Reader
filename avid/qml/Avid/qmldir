@@ -8,6 +8,7 @@ Icon 1.0 Icon.qml
 Button 1.0 Button.qml
 IconButton 1.0 IconButton.qml
 TextField 1.0 TextField.qml
+TextLink 1.0 TextLink.qml
 Select 1.0 Select.qml
 Switch 1.0 Switch.qml
 ScrollBar 1.0 ScrollBar.qml
@@ -45,6 +46,7 @@ CatalogRow 1.0 CatalogRow.qml
 NavRow 1.0 NavRow.qml
 CatalogBookCard 1.0 CatalogBookCard.qml
 DownloadsPopover 1.0 DownloadsPopover.qml
+SettingsDialog 1.0 SettingsDialog.qml
 ProgressLine 1.0 ProgressLine.qml
 CatalogView 1.0 CatalogView.qml
 AddCatalogDialog 1.0 AddCatalogDialog.qml

@@ -57,20 +57,11 @@ Item {
 
                 spacing: 6
 
-                Text {
+                TextLink {
                     text: crumb.modelData
                     font: Theme.fontUiSmall
-                    color: crumbMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
-                    renderType: Text.NativeRendering
-
-                    MouseArea {
-                        id: crumbMouse
-
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.catalogs.goBack(crumb.index)
-                    }
+                    Accessible.name: qsTr("Back to %1").arg(crumb.modelData)
+                    onClicked: root.catalogs.goBack(crumb.index)
                 }
 
                 Text {
@@ -328,25 +319,13 @@ Item {
                     renderType: Text.NativeRendering
                 }
 
-                Text {
+                TextLink {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.space3
                     y: 36
                     visible: (root.page.shelfHref ?? "").length > 0
                     text: qsTr("See all")
-                    font: Theme.fontUiCaption
-                    color: seeAll.containsMouse ? Theme.textPrimary : Theme.textSecondary
-                    renderType: Text.NativeRendering
-
-                    MouseArea {
-                        id: seeAll
-
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.catalogs.openFeed(root.page.shelfHref, root.page.shelfTitle.charAt(0) + root.page.shelfTitle.slice(1).toLowerCase())
-                    }
+                    onClicked: root.catalogs.openFeed(root.page.shelfHref, root.page.shelfTitle.charAt(0) + root.page.shelfTitle.slice(1).toLowerCase())
                 }
             }
 

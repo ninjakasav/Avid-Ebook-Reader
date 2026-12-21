@@ -10,6 +10,8 @@ SidebarRow {
     property int paletteIndex: 0
     property real fraction: 0
 
+    accessibleName: qsTr("Continue %1 by %2, %3% read").arg(title).arg(authors).arg(Math.round(fraction * 100))
+
     implicitHeight: 64
 
     Item {

@@ -21,6 +21,18 @@ Item {
     implicitHeight: 302
     opacity: available ? 1 : 0.4
 
+    // Tab reaches each card; Return opens the book, the Menu key opens its menu.
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: authors.length > 0 ? qsTr("%1 by %2").arg(title).arg(authors) : title
+    Accessible.description: !available ? qsTr("File missing")
+                          : fraction > 0 ? qsTr("%1% read").arg(Math.round(fraction * 100)) : ""
+    Accessible.onPressAction: if (available) root.activated()
+    Keys.onReturnPressed: if (available) root.activated()
+    Keys.onEnterPressed: if (available) root.activated()
+    Keys.onSpacePressed: if (available) root.activated()
+    Keys.onMenuPressed: root.menuRequested(cover.width / 2, cover.height / 2)
+
     BookCover {
         id: cover
 
@@ -30,7 +42,7 @@ Item {
         paletteIndex: root.paletteIndex
         fraction: root.fraction
         opened: root.opened
-        hovered: mouse.containsMouse && root.available
+        hovered: (mouse.containsMouse && root.available) || root.activeFocus
     }
 
     Text {

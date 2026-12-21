@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Avid
+GenericName=E-book Reader
+Comment=Read and organise your ebook libraries and OPDS catalogs
+Exec=avid
+Icon=io.github.ninjakasav.Avid
+Terminal=false
+Categories=Office;Viewer;Qt;
+Keywords=ebook;epub;mobi;azw3;fb2;cbz;opds;reader;library;
+StartupWMClass=avid

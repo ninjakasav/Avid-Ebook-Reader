@@ -223,6 +223,11 @@ class AppController(QObject):
     def _get_catalogs(self) -> CatalogController:
         return self._catalogs
 
+    def _get_version(self) -> str:
+        from avid import __version__
+
+        return __version__
+
     def _get_downloads(self) -> DownloadController:
         return self._downloads
 
@@ -274,6 +279,7 @@ class AppController(QObject):
     reader: ReaderController = Property(QObject, _get_reader, constant=True)  # type: ignore
     catalogs: CatalogController = Property(QObject, _get_catalogs, constant=True)  # type: ignore
     downloads: DownloadController = Property(QObject, _get_downloads, constant=True)  # type: ignore
+    version: str = Property(str, _get_version, constant=True)  # type: ignore
     currentLibraryId: int = Property(int, _get_library_id, notify=currentChanged)  # type: ignore
     currentShelf: str = Property(str, _get_shelf, notify=currentChanged)  # type: ignore
     current: dict[str, Any] = Property(dict, _get_current, notify=currentChanged)  # type: ignore
@@ -475,6 +481,16 @@ class AppController(QObject):
         if columns != self._columns:
             self._columns = columns
             self._rebuild_rows()
+
+    @Slot(int, bool)
+    def setWatch(self, library_id: int, on: bool) -> None:
+        """ "Watch the folder for changes": changes on disk show without a Refresh."""
+        if self.store.get(library_id) is None:
+            return
+        self.store.update(library_id, watch=on)
+        self._reload_libraries()  # starts or stops the watch
+        if on:
+            self.rescan(library_id)  # catch up with what changed while unwatched
 
     @Slot(int, str)
     def setPreferredFormat(self, library_id: int, fmt: str) -> None:
