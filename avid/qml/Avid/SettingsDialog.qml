@@ -1,16 +1,18 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 // Settings (not in the design; built from its dialog, switch and select parts): the
-// window frame, each library's watching and format, where downloads go, KOReader
+// appearance (mode and accent), the window frame, each library's watching and format, where downloads go, KOReader
 // sync, and the licenses of what Avid bundles.
 Dialog {
     id: dialog
 
     readonly property var app: Backend.app
     readonly property var sync: Backend.app.sync
+    readonly property var look: Backend.app.appearance
     required property bool useSystemTitleBar
 
     signal systemTitleBarToggled(bool on)
@@ -46,6 +48,100 @@ Dialog {
 
             SectionLabel {
                 Layout.topMargin: 0
+                text: qsTr("APPEARANCE")
+            }
+
+            SegmentedChoice {
+                objectName: "modeChoice"
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                choices: dialog.look.modeChoices
+                value: dialog.look.mode
+                onChosen: (value) => dialog.look.setMode(value)
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space2
+                text: qsTr("OLED uses true black, which saves power on OLED screens. The reader's paper follows the mode until you pick one in the reader.")
+                font: Theme.fontUiSmall
+                color: Theme.textMuted
+                wrapMode: Text.Wrap
+                renderType: Text.NativeRendering
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space4
+                spacing: Theme.space2
+
+                Text {
+                    Layout.rightMargin: Theme.space2
+                    text: qsTr("Accent")
+                    font: Theme.fontUiBody
+                    color: Theme.textPrimary
+                    renderType: Text.NativeRendering
+                }
+
+                Repeater {
+                    model: dialog.look.accentChoices
+
+                    Rectangle {
+                        id: swatch
+
+                        required property var modelData
+
+                        readonly property bool selected: dialog.look.accent === modelData.key
+
+                        objectName: "accent-" + modelData.key
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        radius: 14
+                        color: "transparent"
+                        border.width: 2
+                        border.color: selected || activeFocus ? Theme.textPrimary : "transparent"
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: qsTr("%1 accent").arg(modelData.label)
+                        Accessible.checked: selected
+                        Accessible.onPressAction: dialog.look.setAccent(modelData.key)
+                        Keys.onReturnPressed: dialog.look.setAccent(modelData.key)
+                        Keys.onSpacePressed: dialog.look.setAccent(modelData.key)
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 20
+                            height: 20
+                            radius: 10
+                            color: swatch.modelData.color
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: dialog.look.setAccent(swatch.modelData.key)
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                Button {
+                    objectName: "customAccent"
+                    kind: dialog.look.customAccent ? "secondary" : "ghost"
+                    size: "small"
+                    text: dialog.look.customAccent ? qsTr("Custom") : qsTr("Custom…")
+                    iconName: ""
+                    onClicked: {
+                        colorDialog.selectedColor = Theme.accent
+                        colorDialog.open()
+                    }
+                }
+            }
+
+            SectionLabel {
                 text: qsTr("WINDOW")
             }
 
@@ -340,6 +436,14 @@ Dialog {
                 renderType: Text.NativeRendering
             }
         }
+    }
+
+    ColorDialog {
+        id: colorDialog
+
+        title: qsTr("Accent colour")
+        // Avid shades it per mode so it stays readable; the swatch shows the result.
+        onAccepted: dialog.look.setAccent(selectedColor.toString())
     }
 
     actions: [

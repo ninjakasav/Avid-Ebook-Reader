@@ -20,6 +20,7 @@ from PySide6.QtGui import QDesktopServices
 from avid.core.db import Database
 from avid.core.kosync import Progress
 from avid.core.reading import ReadingStore
+from avid.ui.appearance import READER_THEMES
 from avid.ui.models import DictListModel
 from avid.ui.sync import XPOINTER_FORMATS, SyncController
 from avid.ui.web import AvidSchemeHandler, book_url
@@ -32,7 +33,7 @@ MISSING_FILE = "The book's file is missing. Is its library's folder available?"
 LAYOUTS = (("two", "Two pages"), ("single", "Single page"), ("scroll", "Continuous"))
 
 
-# Paper matches the design's paper/* and ink/* tokens (tests check it against Theme.qml).
+# Paper matches the design's paper/* and ink/* tokens (tests check it against DesignTokens.qml).
 # Each theme is a page colour, ink, a muted ink for running heads and folios, and a rule
 # colour; the editor-inspired ones also colour links and the selection. `strip` (the
 # page-turn strips) is only given where the default, the page a shade darker, would not
@@ -176,6 +177,7 @@ THEMES: dict[str, dict[str, Any]] = {
         selection="rgba(7, 54, 66, .95)",
     ),
 }
+# The page's surroundings and edge strips, from the interface's appearance (M7).
 CHROME = {"window": "#1B1B1B", "chrome": "#8C8C8C", "accent": "#D9A03C"}
 
 # Bundled in avid/assets/fonts (all SIL Open Font License). Serifs first, then sans,
@@ -339,6 +341,7 @@ class ReaderController(QObject):
         self._dirty = False
         self._layout = self._setting("reader.layout", "two", [k for k, _ in LAYOUTS])
         self._theme = self._setting("reader.theme", "paper", list(THEMES))
+        self._chrome = dict(CHROME)
         self._font = dict(DEFAULT_FONT)
         family = db.get_setting("reader.font.family")
         if family in dict(FONT_FAMILIES):
@@ -393,7 +396,7 @@ class ReaderController(QObject):
         return self._theme
 
     def _get_theme(self) -> dict[str, Any]:
-        return {**CHROME, **THEMES[self._theme]}
+        return {**self._chrome, **THEMES[self._theme]}
 
     def _get_font_family(self) -> str:
         return str(self._font["family"])
@@ -695,12 +698,29 @@ class ReaderController(QObject):
         self.bridge.send("layout", {"mode": layout})
         self.changed.emit()
 
+    def follow_appearance(self, mode: str, colors: dict[str, str]) -> None:
+        """The interface's mode or accent changed: recolour the page's surroundings, and
+        follow the mode with the paper unless the user picked one."""
+        self._chrome = {
+            "window": colors["bgWindow"],
+            "chrome": colors["textMuted"],
+            "accent": colors["accent"],
+        }
+        if self.db.get_setting("reader.theme") not in THEMES:
+            self._theme = READER_THEMES.get(mode, "paper")
+        if self._page_is_ready:
+            self.bridge.send("theme", self._get_theme())
+        self.changed.emit()
+
     @Slot(str)
     def setTheme(self, name: str) -> None:
-        if name not in THEMES or name == self._theme:
+        if name not in THEMES:
+            return
+        # Saved even when it is already showing (the mode's default), so it stays put.
+        self.db.set_setting("reader.theme", name)
+        if name == self._theme:
             return
         self._theme = name
-        self.db.set_setting("reader.theme", name)
         self.bridge.send("theme", self._get_theme())
         self.changed.emit()
 

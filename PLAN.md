@@ -75,7 +75,7 @@ Avid/
       downloads.py
     ui/
       controller.py  models/*.py  jobs.py  covers_provider.py  scheme.py  reader_bridge.py
-    qml/Avid/              # one QML module "Avid", flat: qmldir, Theme.qml (generated),
+    qml/Avid/              # one QML module "Avid", flat: qmldir, DesignTokens.qml (generated), Theme.qml,
                            # Main, Gallery, and one file per design component
       icons/*.svg          # exported from the design file, recoloured by image://icon
     assets/fonts/          # static Inter and Merriweather weights (OFL), cut from tools/fonts-src
@@ -407,6 +407,13 @@ Interface customization beyond the reader's paper themes.
 - **How:** `Theme.qml` keeps the generated tokens as the Dark mode; an `Appearance` singleton holds the mode and accent and exposes the live colours every component binds to (a mechanical rename from `Theme.bgWindow` to `Appearance.bgWindow`). Changes apply instantly without a restart, and the reader's default paper theme follows the mode (Light → Paper, Dark → Dark, OLED → OLED) unless the user picked one.
 - **Settings:** an Appearance section with the mode as a segmented choice, accent swatches and the preview of a card and a button.
 - **Tests:** every mode and accent meets contrast for text and focus rings; screenshots of the library in each mode.
+
+**As built (2026-12-20):**
+- `avid/ui/appearance.py` (`app.appearance`): Dark (the design's palette, checked against DesignTokens.qml), OLED (#000 window, surfaces lifted to #0B0B0B/#161616) and Light (warm off-white #F4F2EE, near-black text), plus Follow system through Qt's colour-scheme hint, live. Eight accents (amber, orange, rose, violet, blue, teal, green, graphite) and any custom colour from a colour dialog. Each accent is shaded per mode to 4.5:1 against the window and surfaces; `onAccent` (text on accent fills) is near-black or white, whichever reads better. Tests check every mode's text and every accent, including pure yellow and near-black customs.
+- `DesignTokens.qml` is what `tools/export_tokens.py` generates now (colours writable); the hand-written `Theme.qml` singleton derives from it and binds the colours to `appearance.colors`, so no component changed except the three that drew text on the accent in `bgWindow` (Button, Switch, TextField selection), now `Theme.onAccent`.
+- The reader's page surroundings take the mode's window, muted and accent colours, and its paper follows the mode (Light → Paper, Dark → Night, OLED → OLED) until one is picked.
+- **Settings → Appearance:** mode as a segmented choice, accent swatches (Tab stops, radio buttons for screen readers) and Custom…. `tools/screenshot.py --mode --accent` for screenshots.
+- Not in the design file: the Light and OLED palettes were made in code; adding them to Avid.figcraft as variable modes is left to do.
 
 Rough total: **6–9 weeks** for one developer up to M5, plus about two weeks for M6 and M7.
 

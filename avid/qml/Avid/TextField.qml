@@ -24,7 +24,7 @@ T.TextField {
     placeholderTextColor: Theme.textMuted
     Accessible.name: placeholderText
     selectionColor: Theme.accent
-    selectedTextColor: Theme.bgWindow
+    selectedTextColor: Theme.onAccent
     selectByMouse: true
     opacity: enabled ? 1 : 0.4
 
