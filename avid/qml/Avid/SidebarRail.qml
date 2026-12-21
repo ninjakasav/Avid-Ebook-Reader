@@ -10,6 +10,7 @@ Rectangle {
     signal addLibraryRequested
     signal refreshRequested
     signal navigate(string destination)
+    signal settingsRequested
 
     implicitWidth: Theme.railWidth
     color: Theme.bgSurface
@@ -69,6 +70,12 @@ Rectangle {
             iconName: "refresh"
             toolTip: qsTr("Rescan libraries")
             onClicked: root.refreshRequested()
+        }
+
+        IconButton {
+            iconName: "settings"
+            toolTip: qsTr("Settings")
+            onClicked: root.settingsRequested()
         }
 
         IconButton {

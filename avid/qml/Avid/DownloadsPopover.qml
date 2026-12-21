@@ -29,28 +29,14 @@ Popover {
                 renderType: Text.NativeRendering
             }
 
-            Text {
-                id: clearText
-
+            TextLink {
                 objectName: "clearFinished"
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.space4
                 anchors.verticalCenter: parent.verticalCenter
                 visible: list.count > 0
                 text: qsTr("Clear finished")
-                font: Theme.fontUiCaption
-                color: clearMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
-                renderType: Text.NativeRendering
-
-                MouseArea {
-                    id: clearMouse
-
-                    anchors.fill: parent
-                    anchors.margins: -6
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.downloads.clearFinished()
-                }
+                onClicked: root.downloads.clearFinished()
             }
         }
 

@@ -170,3 +170,56 @@ def make_zip_bomb(path: Path) -> Path:
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.writestr("META-INF/container.xml", b"\0" * (80 * 1024 * 1024))
     return path
+
+
+def mobi_bytes(
+    title: str = "The Left Hand of Darkness",
+    exth: list[tuple[int, bytes]] | None = None,
+    *,
+    images: list[bytes] | None = None,
+    encoding: int = 65001,
+    locale: int = 0x09,
+    name: bytes = b"Left_Hand_of_Darkness",
+) -> bytes:
+    """A small but well-formed MOBI: PalmDB header, record 0 with the MOBI header,
+    EXTH and full name, one text record, then image records."""
+    import struct
+
+    records_exth = exth or []
+    exth_body = b"".join(struct.pack(">II", k, 8 + len(v)) + v for k, v in records_exth)
+    exth_block = b"EXTH" + struct.pack(">II", 12 + len(exth_body), len(records_exth)) + exth_body
+    exth_block += b"\0" * (-len(exth_block) % 4)
+    header_length = 0xE8
+    full = title.encode("utf-8" if encoding == 65001 else "cp1252")
+    name_offset = 16 + header_length + len(exth_block)
+    first_image = 2
+    mobi = bytearray(header_length)
+    mobi[0:4] = b"MOBI"
+    struct.pack_into(">I", mobi, 4, header_length)
+    struct.pack_into(">I", mobi, 8, 2)  # book
+    struct.pack_into(">I", mobi, 12, encoding)
+    struct.pack_into(">I", mobi, 0x54 - 16, name_offset)
+    struct.pack_into(">I", mobi, 0x58 - 16, len(full))
+    struct.pack_into(">I", mobi, 0x5C - 16, locale)
+    struct.pack_into(">I", mobi, 0x6C - 16, first_image)
+    struct.pack_into(">I", mobi, 0x80 - 16, 0x40 if records_exth else 0)
+    palmdoc = struct.pack(">HHIHHHH", 1, 0, 5, 1, 4096, 0, 0)
+    record0 = palmdoc + bytes(mobi) + exth_block + full + b"\0\0"
+    records = [record0, b"Hello", *(images or [])]
+    table_size = 78 + 8 * len(records) + 2
+    offsets, pos = [], table_size
+    for rec in records:
+        offsets.append(pos)
+        pos += len(rec)
+    header = bytearray(78)
+    header[: len(name)] = name[:31]
+    header[60:68] = b"BOOKMOBI"
+    struct.pack_into(">H", header, 76, len(records))
+    table = b"".join(struct.pack(">II", off, i * 2) for i, off in enumerate(offsets))
+    return bytes(header) + table + b"\0\0" + b"".join(records)
+
+
+def make_mobi(path: Path, **kw) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(mobi_bytes(**kw))
+    return path

@@ -1,0 +1,102 @@
+"""The settings dialog (M5): the window frame, each library's watching and format,
+where downloads go, and the about text."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QMetaObject, QObject
+from PySide6.QtQuick import QQuickItem, QQuickWindow
+
+from avid import app as avid_app
+from avid.core.covers import CoverCache
+from avid.core.db import Database
+from avid.core.opds.catalogs import Secrets
+from avid.ui.controller import AppController
+from tests.core import books
+from tests.ui.test_qml import qml_messages  # noqa: F401  (fixture)
+
+
+@pytest.fixture
+def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
+    books.make_epub(tmp_path / "Books" / "a.epub", "Solaris", ("Stanisław Lem",))
+    db = Database(tmp_path / "avid.sqlite3")
+    controller = AppController(
+        db, CoverCache(tmp_path / "covers"), watch=False, secrets=Secrets(memory=True)
+    )
+    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
+        controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
+    engine = avid_app.create_engine("library", controller)
+    window = engine.rootObjects()[0]
+    assert isinstance(window, QQuickWindow)
+    qtbot.waitExposed(window)
+    yield window, controller, qml_messages, engine
+    window.close()
+    controller.shutdown()
+    db.close()
+
+
+def find(window, name) -> QObject:
+    item = window.findChild(QObject, name)
+    assert item is not None, name
+    return item
+
+
+def find_item(root: QQuickItem, name: str) -> QQuickItem:
+    """Items a Repeater makes have a visual parent but no QObject parent."""
+    stack = [root]
+    while stack:
+        item = stack.pop()
+        if item.objectName() == name:
+            return item
+        stack.extend(item.childItems())
+    raise AssertionError(name)
+
+
+def flip(switch: QObject) -> None:
+    """What a click on an OptionSwitch does."""
+    switch.setProperty("checked", not switch.property("checked"))
+    QMetaObject.invokeMethod(switch, "toggled")
+
+
+def test_settings_dialog(qtbot, ui):
+    window, controller, messages, _engine = ui
+    dialog = find(window, "settingsDialog")
+    QMetaObject.invokeMethod(dialog, "open")
+    qtbot.waitUntil(lambda: dialog.property("opened"), timeout=2000)
+    qtbot.wait(250)
+    if os.environ.get("SHOTS"):
+        Path(os.environ["SHOTS"]).mkdir(parents=True, exist_ok=True)
+        window.grabWindow().save(str(Path(os.environ["SHOTS"]) / "settings.png"))
+
+    content = dialog.property("contentItem")
+    assert isinstance(content, QQuickItem)
+    watch = find_item(content, "watchSwitch")
+    assert not watch.property("checked")
+    flip(watch)
+    assert controller.libraries.rows[0]["watch"]  # saved (no watcher runs in this test)
+
+    title_bar = find(window, "systemTitleBarSwitch")
+    assert not window.property("useSystemTitleBar")
+    flip(title_bar)
+    assert window.property("useSystemTitleBar") and window.property("frameless") is False
+    assert controller.setting("window.systemTitleBar", "false") == "true"
+
+    QMetaObject.invokeMethod(find(window, "settingsDone"), "clicked")
+    qtbot.waitUntil(lambda: not dialog.property("visible"), timeout=2000)
+    assert messages == []
+
+
+def test_the_title_bar_choice_is_remembered(qtbot, ui):
+    _window, controller, _messages, _engine = ui
+    controller.setSetting("window.systemTitleBar", "true")
+    engine = avid_app.create_engine("library", controller)
+    second = engine.rootObjects()[0]
+    assert isinstance(second, QQuickWindow)
+    try:
+        assert second.property("useSystemTitleBar")
+        assert second.property("frameless") is False
+    finally:
+        second.close()

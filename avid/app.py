@@ -5,11 +5,12 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import signal
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QObject
-from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication
+from PySide6.QtCore import QCoreApplication, QObject, QStandardPaths, QTimer
+from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
@@ -26,6 +27,7 @@ PACKAGE_DIR = Path(__file__).resolve().parent
 QML_DIR = PACKAGE_DIR / "qml"
 ICONS_DIR = QML_DIR / "Avid" / "icons"
 FONTS_DIR = PACKAGE_DIR / "assets" / "fonts"
+APP_ID = "io.github.ninjakasav.Avid"  # the .desktop file, AppStream id and Flatpak id
 
 PAGES = ("library", "gallery")
 
@@ -129,6 +131,13 @@ def main(argv: list[str] | None = None) -> int:
     prepare_web_engine()
     configure_application()
     app = QGuiApplication([argv[0], *qt_args])
+    # Matches the installed .desktop file, so Wayland shells show Avid's icon and name.
+    # Run from source there is none, and the desktop portal would reject the id.
+    if QStandardPaths.locate(
+        QStandardPaths.StandardLocation.ApplicationsLocation, f"{APP_ID}.desktop"
+    ):
+        app.setDesktopFileName(APP_ID)
+    app.setWindowIcon(QIcon(str(PACKAGE_DIR / "assets" / "avid.svg")))
     load_fonts()
     ui_font = QFont("Inter")
     ui_font.setPixelSize(13)
@@ -142,4 +151,21 @@ def main(argv: list[str] | None = None) -> int:
     controller.rescanAll()  # catch up with changes made while Avid was closed
     controller.downloads.start()  # resume what was queued or running at the last quit
     app.aboutToQuit.connect(controller.shutdown)
+    quit_on_signals(app)
     return app.exec()
+
+
+def quit_on_signals(app: QGuiApplication) -> QTimer:
+    """Ctrl-C in the terminal (SIGINT) and SIGTERM quit cleanly, as closing the window
+    does. Python handles signals only when it runs, and Qt's event loop is C++, so a
+    timer wakes it four times a second."""
+
+    def stop(_signum: int, _frame: object) -> None:
+        app.quit()
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    timer = QTimer(app)
+    timer.timeout.connect(lambda: None)
+    timer.start(250)
+    return timer

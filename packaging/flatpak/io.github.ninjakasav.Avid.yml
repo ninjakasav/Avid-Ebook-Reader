@@ -1,0 +1,60 @@
+# Flatpak build of Avid (PLAN M5): the KDE runtime with the PySide6 BaseApp, which
+# brings PySide6 and Qt WebEngine. Python packages beyond those are pinned wheels in
+# python3-deps.json (tools/flatpak_deps.py writes it from the tested venv).
+#
+#   flatpak-builder --user --install --force-clean build/flatpak \
+#       packaging/flatpak/io.github.ninjakasav.Avid.yml
+#   flatpak run io.github.ninjakasav.Avid
+id: io.github.ninjakasav.Avid
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+base: io.qt.PySide.BaseApp
+base-version: '6.11'
+command: avid
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # OPDS catalogs and downloads.
+  - --share=network
+  # Libraries are ordinary folders, often outside the portal's reach (a NAS mount,
+  # a second disk), and are watched and rescanned. Avid never writes into them except
+  # OPDS downloads into the library the user picks.
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+  # Catalog passwords live in the desktop's keyring (Secret Service).
+  - --talk-name=org.freedesktop.secrets
+  # Chromium's own sandbox can't nest inside Flatpak's; the Flatpak sandbox applies.
+  - --env=QTWEBENGINE_DISABLE_SANDBOX=1
+
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+
+modules:
+  - python3-deps.json
+
+  - name: avid
+    buildsystem: simple
+    build-commands:
+      - mkdir -p ${FLATPAK_DEST}/lib/avid
+      - cp -r avid ${FLATPAK_DEST}/lib/avid/
+      - find ${FLATPAK_DEST}/lib/avid -name __pycache__ -prune -exec rm -rf {} +
+      - python3 -m compileall -q ${FLATPAK_DEST}/lib/avid
+      - install -Dm755 packaging/flatpak/avid.sh ${FLATPAK_DEST}/bin/avid
+      - install -Dm644 packaging/io.github.ninjakasav.Avid.desktop ${FLATPAK_DEST}/share/applications/io.github.ninjakasav.Avid.desktop
+      - install -Dm644 packaging/io.github.ninjakasav.Avid.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.ninjakasav.Avid.metainfo.xml
+      - install -Dm644 packaging/io.github.ninjakasav.Avid.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.ninjakasav.Avid.svg
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .venv
+          - .git
+          - build
+          - screenshots
+          - tests

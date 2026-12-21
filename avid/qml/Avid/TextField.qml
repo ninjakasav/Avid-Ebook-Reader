@@ -22,6 +22,7 @@ T.TextField {
     font: Theme.fontUiBody
     color: Theme.textPrimary
     placeholderTextColor: Theme.textMuted
+    Accessible.name: placeholderText
     selectionColor: Theme.accent
     selectedTextColor: Theme.bgWindow
     selectByMouse: true

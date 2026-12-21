@@ -61,6 +61,7 @@ Item {
         size: "small"
         iconName: "download"
         text: qsTr("Download")
+        Accessible.name: qsTr("Download %1").arg(root.title)
         onClicked: root.downloadClicked()
     }
 
@@ -126,29 +127,19 @@ Item {
             size: 24
             iconName: "close"
             toolTip: qsTr("Cancel")
+            Accessible.name: qsTr("Cancel downloading %1").arg(root.title)
             onClicked: root.cancelClicked()
         }
 
-        Text {
+        TextLink {
             objectName: "retryDownload"
             anchors.right: parent.right
             anchors.rightMargin: Theme.space3
             anchors.verticalCenter: parent.verticalCenter
             visible: root.downloadState === "failed"
             text: qsTr("Retry")
-            font: Theme.fontUiCaption
-            color: retryMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
-            renderType: Text.NativeRendering
-
-            MouseArea {
-                id: retryMouse
-
-                anchors.fill: parent
-                anchors.margins: -6
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.retryClicked()
-            }
+            Accessible.name: qsTr("Retry downloading %1").arg(root.title)
+            onClicked: root.retryClicked()
         }
     }
 
@@ -166,19 +157,20 @@ Item {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.action === "inLibrary" ? qsTr("In library")
-                : root.action === "purchase" ? qsTr("Purchase only")
-                : qsTr("No supported format")
+            visible: root.action !== "purchase"
+            text: root.action === "inLibrary" ? qsTr("In library") : qsTr("No supported format")
             font: Theme.fontUiCaption
             color: Theme.textSecondary
             renderType: Text.NativeRendering
+        }
 
-            MouseArea {
-                anchors.fill: parent
-                enabled: root.action === "purchase"
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.purchaseClicked()
-            }
+        TextLink {
+            objectName: "purchaseLink"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.action === "purchase"
+            text: qsTr("Purchase only")
+            Accessible.name: qsTr("%1 is for sale: open its page").arg(root.title)
+            onClicked: root.purchaseClicked()
         }
     }
 }

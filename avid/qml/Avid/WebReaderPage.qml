@@ -59,7 +59,9 @@ WebEngineView {
         request.dialogReject()
     }
     onJavaScriptConsoleMessage: (level, message, lineNumber, sourceID) => {
-        if (level === WebEngineView.ErrorMessageLevel)
+        // Chromium reports a ResizeObserver that settles over two frames as an error;
+        // paginating does that on every resize, and nothing is wrong.
+        if (level === WebEngineView.ErrorMessageLevel && !message.startsWith("ResizeObserver loop"))
             console.debug("reader page error:", message, sourceID + ":" + lineNumber)
     }
     onRenderProcessTerminated: (status, exitCode) => {

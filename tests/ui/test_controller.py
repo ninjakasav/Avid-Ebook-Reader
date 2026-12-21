@@ -155,6 +155,28 @@ def test_watched_library_rescans_after_changes(qtbot, tmp_path, folder):
     db.close()
 
 
+def test_watching_can_be_switched_on_and_off(qtbot, tmp_path, folder):
+    db = Database(tmp_path / "avid.sqlite3")
+    ctl = AppController(db, CoverCache(tmp_path / "covers"), watch=True)
+    ctl._watch_timer.setInterval(100)
+    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):
+        ctl.addLibrary(str(folder), "", "folders", "epub", False)
+    lid = ctl.currentLibraryId
+    assert ctl._watcher is not None and lid not in ctl._watcher.watches
+
+    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):  # catches up when switched on
+        ctl.setWatch(lid, True)
+    assert lid in ctl._watcher.watches and ctl.libraries.rows[0]["watch"]
+    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):
+        books.make_epub(folder / "new.epub", title="Solaris", identifier="urn:uuid:3")
+    assert ctl.books.count == 4
+
+    ctl.setWatch(lid, False)
+    assert lid not in ctl._watcher.watches and not ctl.libraries.rows[0]["watch"]
+    ctl.shutdown()
+    db.close()
+
+
 def test_formats_shelf_sources_and_open_as(qtbot, controller, tmp_path):
     from tests.core.test_works import calibre_book
 

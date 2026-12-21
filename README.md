@@ -18,6 +18,23 @@ Set `AVID_DATA_DIR` and `AVID_CACHE_DIR` to use other folders.
 
 PySide6 comes from the PyPI wheels (about 700 MB), so every machine and the Flatpak build use the same Qt.
 
+## Packages
+
+The app id is `io.github.ninjakasav.Avid` (`packaging/`: desktop entry, AppStream metadata, icon).
+
+- **Flatpak** (main target): `packaging/flatpak/io.github.ninjakasav.Avid.yml`, on the KDE 6.11
+  runtime with the PySide6 BaseApp. Other Python packages are pinned wheels in
+  `python3-deps.json`; regenerate it with `.venv/bin/python tools/flatpak_deps.py` after
+  changing dependencies.
+
+  ```bash
+  flatpak-builder --user --install --force-clean build/flatpak packaging/flatpak/io.github.ninjakasav.Avid.yml
+  flatpak run io.github.ninjakasav.Avid
+  ```
+
+- **AppImage** (fallback): `packaging/appimage/build.sh` bundles a standalone CPython and
+  the PyPI wheels into `build/Avid-<version>-<arch>.AppImage`.
+
 ## Checks
 
 ```bash

@@ -372,6 +372,14 @@ Each milestone ends with a working app and with its design frames reproduced. Do
 - MOBI/AZW3 metadata, watch folders, settings page, "Use system title bar", accessibility (`Accessible.name` and `role` on every control, full keyboard navigation, focus rings), HiDPI checks.
 - Packaging: **Flatpak** on the KDE runtime with the PySide6 BaseApp (which includes QtWebEngine) as the main target, with an AppImage as a fallback.
 
+**As built (2026-12-20):**
+- **MOBI/AZW3:** `avid/core/metadata/mobi.py` reads the PalmDB record table, the MOBI header and EXTH: title (503, else the full name), authors, publisher, description, ISBN (else the ASIN; Calibre's uuid becomes `urn:uuid:` so its EPUB and MOBI copies group), subjects, date, language (524, else the header's locale) and the cover (201, else the thumbnail 202). Every offset and length is bounded; a hostile EXTH count or length is clamped. Scanner version 6 re-reads MOBI files. All 53 MOBI/AZW3 files in a real Calibre library read, 51 with covers.
+- **Watch folders:** the watcher was already there; `setWatch` switches it per library after adding (from Settings or the library's menu), and switching it on rescans to catch up.
+- **Settings** (`SettingsDialog`, Ctrl+, or the sliders button in the sidebar footer and rail; not in the design): "Use system title bar" (applied at once and remembered), each library's "Open as" and watching, "Save to" for downloads, and About with the licenses.
+- **Accessibility:** sidebar rows, book cards and catalog navigation rows are Tab stops with roles and names ("Books, 2 books", "Solaris by Stanisław Lem", "Standard Ebooks catalog"); Return opens, the Menu key or Shift+F10 opens a row's menu, Left/Right fold tree rows; focus draws the accent ring. Clickable words (Retry, Purchase only, Clear finished, breadcrumbs, See all) are `TextLink` buttons. `tests/ui/test_accessibility.py` checks through Qt's accessibility API that every Tab stop has a name and that Tab and Return work.
+- **HiDPI:** checked at QT_SCALE_FACTOR=2; icons render at the device pixel ratio and covers are cached at 2× the card.
+- **Packaging:** `packaging/` (desktop entry, AppStream metadata, icon, Flatpak manifest, AppImage script); `tools/flatpak_deps.py` pins the Python dependencies as wheels with sha256s. Flathub's newest PySide6 BaseApp is 6.11, so the Flatpak runs Avid on PySide6 6.11 while development uses 6.12.
+
 Rough total: **6–9 weeks** for one developer.
 
 ---
