@@ -32,6 +32,8 @@ The app id is `io.github.ninjakasav.Avid` (`packaging/`: desktop entry, AppStrea
   flatpak run io.github.ninjakasav.Avid
   ```
 
+  `tools/flatpak_test.sh` runs the test suite inside the installed Flatpak.
+
 - **AppImage** (fallback): `packaging/appimage/build.sh` bundles a standalone CPython and
   the PyPI wheels into `build/Avid-<version>-<arch>.AppImage`.
 

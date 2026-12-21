@@ -379,6 +379,7 @@ Each milestone ends with a working app and with its design frames reproduced. Do
 - **Accessibility:** sidebar rows, book cards and catalog navigation rows are Tab stops with roles and names ("Books, 2 books", "Solaris by Stanisław Lem", "Standard Ebooks catalog"); Return opens, the Menu key or Shift+F10 opens a row's menu, Left/Right fold tree rows; focus draws the accent ring. Clickable words (Retry, Purchase only, Clear finished, breadcrumbs, See all) are `TextLink` buttons. `tests/ui/test_accessibility.py` checks through Qt's accessibility API that every Tab stop has a name and that Tab and Return work.
 - **HiDPI:** checked at QT_SCALE_FACTOR=2; icons render at the device pixel ratio and covers are cached at 2× the card.
 - **Packaging:** `packaging/` (desktop entry, AppStream metadata, icon, Flatpak manifest, AppImage script); `tools/flatpak_deps.py` pins the Python dependencies as wheels with sha256s. Flathub's newest PySide6 BaseApp is 6.11, so the Flatpak runs Avid on PySide6 6.11 while development uses 6.12.
+- **Flatpak built (2026-12-20):** 716 MB installed. Qt's base libraries come from the KDE runtime under /usr while Qt WebEngine comes from the BaseApp under /app, so the manifest points `QTWEBENGINEPROCESS_PATH`, `QTWEBENGINE_RESOURCES_PATH` and `QTWEBENGINE_LOCALES_PATH` at /app. The whole suite passes inside it on PySide6 6.11 (`tools/flatpak_test.sh`; only the qmllint test is skipped). The AppImage script has not been run yet.
 
 Rough total: **6–9 weeks** for one developer.
 
