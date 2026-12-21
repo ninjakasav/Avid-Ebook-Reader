@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import Q_ARG, QMetaObject, QObject
+from PySide6.QtQuick import QQuickItem
 
 from tests.ui.test_reader_page import PARAGRAPH, open_book, window  # noqa: F401
 
@@ -102,3 +103,23 @@ def test_select_highlight_and_click_it(qtbot, window):  # noqa: F811
         win.grabWindow().save(str(Path(shots) / "highlight-menu.png"))
     notes.removeMenu()
     run(qtbot, win, DRAWN_JS.replace("CLICK", "false"), lambda t: '"groups":0' in t)
+
+
+def test_typed_notes_show_in_the_theme_s_text_colour(qtbot, window):  # noqa: F811
+    controller, win = window(("Plain", BODY))
+    reader, _ = open_book(qtbot, controller, "Plain")
+    reader.notesController.setOpen(True)
+    composer = find(win, "notesComposer")
+    (area,) = [
+        item
+        for item in composer.findChildren(QQuickItem)
+        if item.metaObject().className().startswith("QQuickTextArea")
+    ]
+    area.setProperty("text", "Typed note text")
+    for mode, colour in (("dark", "#dedede"), ("light", "#1f1d1a")):
+        controller.appearance.setMode(mode)
+        qtbot.wait(50)
+        assert area.property("color").name() == colour
+        padding = area.property("topPadding") + area.property("bottomPadding")
+        # Room for the text inside the padding: a template TextArea doesn't size itself.
+        assert area.height() >= area.property("contentHeight") + padding
