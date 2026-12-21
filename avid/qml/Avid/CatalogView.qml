@@ -33,6 +33,12 @@ Item {
             downloadError.body = problem
     }
 
+    function downloadAgain(pubId: string) {
+        const problem = catalogs.downloadAgain(pubId)
+        if (problem.length > 0)
+            downloadError.body = problem
+    }
+
     onErrorKindChanged: bannerDismissed = false
 
     // -- header ---------------------------------------------------------------------------
@@ -358,6 +364,7 @@ Item {
                         onDownloadClicked: root.download(pubId)
                         onCancelClicked: root.downloads.cancelEntry(root.catalogs.currentCatalogId, pubId)
                         onRetryClicked: root.downloads.retryEntry(root.catalogs.currentCatalogId, pubId)
+            onDownloadAgainClicked: root.downloadAgain(pubId)
                     }
                 }
             }
@@ -384,6 +391,7 @@ Item {
             onDownloadClicked: root.download(pubId)
             onCancelClicked: root.downloads.cancelEntry(root.catalogs.currentCatalogId, pubId)
             onRetryClicked: root.downloads.retryEntry(root.catalogs.currentCatalogId, pubId)
+                        onDownloadAgainClicked: root.downloadAgain(pubId)
         }
 
         footer: Item {
