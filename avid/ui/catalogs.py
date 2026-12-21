@@ -609,16 +609,30 @@ class CatalogController(QObject):
     @Slot(str, result=str)
     def download(self, pub_id: str) -> str:
         """Queue a book for the "Save to" library. Returns an error, or ""."""
+        return self._download(pub_id, again=False)
+
+    @Slot(str, result=str)
+    def downloadAgain(self, pub_id: str) -> str:
+        """Download a book Avid thinks is already in a library: the match may be wrong,
+        or a fresh copy is wanted. It is saved next to any copy, with " (2)" added."""
+        return self._download(pub_id, again=True)
+
+    def _download(self, pub_id: str, *, again: bool) -> str:
         browse = self._browse
         if browse is None or self.downloads is None:
             return ""
         row = next((r for r in [*self._pubs.rows, *self._shelf.rows] if r["pubId"] == pub_id), None)
-        if row is None or row["action"] != "download" or not row["href"]:
+        allowed = ("download", "inLibrary") if again else ("download",)
+        if row is None or row["action"] not in allowed or not row["href"]:
             return ""
         catalog = self.store.get(browse.catalog_id)
         if catalog is None:
             return ""
-        return self.downloads.enqueue(
+        if again:
+            # The card shows the download (queued, progress) until it lands.
+            for model in (self._pubs, self._shelf):
+                model.update_where("pubId", pub_id, action="download", downloadState="queued")
+        error = self.downloads.enqueue(
             catalog_id=catalog.id,
             catalog_name=catalog.name,
             entry_id=pub_id,
@@ -629,6 +643,10 @@ class CatalogController(QObject):
             fmt=row["format"],
             size=row["size"],
         )
+        if again and error:
+            for model in (self._pubs, self._shelf):
+                model.update_where("pubId", pub_id, action="inLibrary", downloadState="")
+        return error
 
     def entry_changed(
         self, catalog_id: int, entry_id: str, state: str, fraction: float, book_id: int

@@ -374,3 +374,41 @@ def test_match_normalisation():
     assert title_key("The Left Hand of Darkness", ["Le Guin, Ursula K."]) == title_key(
         "Left Hand of Darkness: A Novel", ["Ursula K. Le Guin"]
     )
+
+
+def test_volumes_of_a_series_match_only_themselves(tmp_path):
+    """Volumes 8–10 downloaded must not mark Volume 7 (or any other) as in the library."""
+    from avid.core.db import Database
+    from avid.core.libraries import LibraryStore
+    from avid.core.opds.model import Publication
+
+    db = Database(tmp_path / "avid.sqlite3")
+    lib = LibraryStore(db).add(str(tmp_path), "Books")
+    shelf = [
+        ("The Mahabharata: Volume 8", "Bibek Debroy"),
+        ("The Mahabharata: Volume 9", "Debroy, Bibek"),
+        ("Dune", "Frank Herbert"),
+        ("Foundation: A Novel", "Isaac Asimov"),
+        ("Leviathan Wakes", "James S. A. Corey"),
+    ]
+    with db.write() as conn:
+        for i, (title, author) in enumerate(shelf):
+            conn.execute(
+                "INSERT INTO books (library_id, rel_path, format, title, sort_title, authors,"
+                " size, mtime, fingerprint, added_at) VALUES (?, ?, 'epub', ?, ?, ?, 1, 1, ?, 1)",
+                (lib.id, f"b{i}.epub", title, title.casefold(), author, f"f{i}"),
+            )
+    index = LibraryIndex.build(db)
+
+    def found(title: str, author: str) -> bool:
+        return index.find(Publication(id=title, title=title, authors=[author])) is not None
+
+    assert found("The Mahabharata: Volume 9", "Bibek Debroy")
+    assert not found("The Mahabharata: Volume 7", "Bibek Debroy")
+    assert not found("The Mahabharata", "Bibek Debroy")  # the collection, not a volume
+    assert found("Dune: Deluxe Edition", "Frank Herbert")  # one side has no subtitle
+    assert not found("Dune: Book 2", "Frank Herbert")  # a numbered subtitle is a volume
+    assert found("Foundation", "Isaac Asimov")
+    assert not found("Foundation: Foundation and Empire", "Isaac Asimov")
+    assert found("Leviathan Wakes: The Expanse", "James S. A. Corey")
+    db.close()

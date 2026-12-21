@@ -130,6 +130,16 @@ def test_download_lands_in_the_library_and_the_card_says_so(qtbot, app, library)
     app.downloads.clearFinished()
     assert app.downloads.model.count == 0
 
+    # Download again: a second copy beside the first, and the card shows it coming.
+    assert app.catalogs.download(TIME_MACHINE) == ""  # plain Download does nothing now
+    assert app.downloads.model.count == 0
+    with qtbot.waitSignal(app.downloads.bookIndexed, timeout=10_000):
+        assert app.catalogs.downloadAgain(TIME_MACHINE) == ""
+        assert row(app.catalogs.shelf, "pubId", TIME_MACHINE)["action"] == "download"
+    again = saved.with_name(saved.stem + " (2)" + saved.suffix)
+    assert again.read_bytes() == saved.read_bytes()
+    assert row(app.catalogs.shelf, "pubId", TIME_MACHINE)["action"] == "inLibrary"
+
 
 def test_without_a_library_nothing_is_queued(qtbot, app):
     add(qtbot, app.catalogs, SE)

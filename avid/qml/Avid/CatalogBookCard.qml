@@ -1,7 +1,8 @@
 import QtQuick
 
 // Design component "Catalog book" (frames 11–13): the cover, the title, and what can
-// be done with the book: Download, In library, or Purchase only. While it downloads
+// be done with the book: Download, In library (with Download again, for a wrong match or
+// a fresh copy), or Purchase only. While it downloads
 // the card shows the download instead: queued, its progress, or why it failed.
 Item {
     id: root
@@ -20,6 +21,7 @@ Item {
     signal purchaseClicked
     signal cancelClicked
     signal retryClicked
+    signal downloadAgainClicked
 
     implicitWidth: 168
     implicitHeight: 318
@@ -172,5 +174,16 @@ Item {
             Accessible.name: qsTr("%1 is for sale: open its page").arg(root.title)
             onClicked: root.purchaseClicked()
         }
+    }
+
+    TextLink {
+        objectName: "downloadAgain"
+        y: 297
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space1
+        visible: root.action === "inLibrary"
+        text: qsTr("Download again")
+        Accessible.name: qsTr("Download %1 again").arg(root.title)
+        onClicked: root.downloadAgainClicked()
     }
 }
