@@ -1,0 +1,163 @@
+"""The catalog screens (frames 10–13) against the fixture servers. Set SHOTS=<dir> to
+save screenshots of each state."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QObject
+from PySide6.QtQuick import QQuickItem, QQuickWindow
+
+from avid import app as avid_app
+from avid.core.covers import CoverCache
+from avid.core.db import Database
+from avid.core.opds.catalogs import Secrets
+from avid.ui.controller import AppController
+from tests.core import books
+from tests.fixtures.feeds.servers import BY_NAME, PASSWORD, USERNAME, transport
+from tests.ui.test_qml import qml_messages  # noqa: F401  (fixture)
+
+SE = BY_NAME["standardebooks"]
+CALIBRE = BY_NAME["calibre"]
+
+
+@pytest.fixture
+def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
+    books.make_epub(
+        tmp_path / "Books" / "pp.epub",
+        "Pride and Prejudice",
+        ("Jane Austen",),
+        identifier="url:https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice",
+    )
+    db = Database(tmp_path / "avid.sqlite3")
+    controller = AppController(
+        db,
+        CoverCache(tmp_path / "covers"),
+        watch=False,
+        secrets=Secrets(memory=True),
+        opds_transport=transport(),
+    )
+    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
+        controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
+    catalogs = controller.catalogs
+    catalogs.store.add(SE.url, "Standard Ebooks", version="OPDS 1.2")
+    catalogs.store.add("https://www.gutenberg.org/ebooks.opds/", "Project Gutenberg")
+    home = catalogs.store.add(CALIBRE.url, "Home server", username=USERNAME, password="stale")
+    catalogs.store.set_status(home.id, "locked", "The server rejected the saved password.")
+    catalogs._reload_catalogs()
+    engine = avid_app.create_engine("library", controller)
+    window = engine.rootObjects()[0]
+    assert isinstance(window, QQuickWindow)
+    qtbot.waitExposed(window)
+    yield window, controller, qml_messages
+    window.close()
+    controller.shutdown()
+
+
+def settle(qtbot, catalogs, extra=400):
+    qtbot.waitUntil(
+        lambda: not catalogs.page.get("loading") and not catalogs.page.get("loadingMore"),
+        timeout=5000,
+    )
+    qtbot.wait(extra)  # covers
+
+
+def shot(window: QQuickWindow, name: str) -> None:
+    directory = os.environ.get("SHOTS")
+    if directory:
+        Path(directory).mkdir(parents=True, exist_ok=True)
+        window.grabWindow().save(str(Path(directory) / f"{name}.png"))
+
+
+def find(window, name) -> QObject:
+    item = window.findChild(QObject, name)
+    assert item is not None, name
+    return item
+
+
+def test_catalog_navigation_and_grid(qtbot, ui):
+    window, controller, messages = ui
+    catalogs = controller.catalogs
+    catalogs.selectCatalog(catalogs.catalogs.rows[0]["catalogId"])
+    settle(qtbot, catalogs)
+    shot(window, "11-navigation")
+    assert find(window, "catalogTitle").property("text") == "Standard Ebooks"
+    assert find(window, "catalogMeta").property("text") == "standardebooks.org · OPDS 1.2"
+    shelf = find(window, "catalogShelf")
+    assert shelf.property("visible")
+    assert window.title() == "Standard Ebooks — Avid"
+
+    catalogs.openFeed(
+        "https://standardebooks.org/feeds/opds/subjects", "Standard Ebooks by Subject"
+    )
+    settle(qtbot, catalogs, 0)
+    catalogs.openFeed("https://standardebooks.org/feeds/opds/subjects/fiction", "Fiction")
+    settle(qtbot, catalogs)
+    shot(window, "12-grid")
+    grid = find(window, "catalogGrid")
+    assert isinstance(grid, QQuickItem)
+    assert find(window, "catalogBreadcrumb").property("visible")
+    assert find(window, "catalogMeta").property("text").startswith("7 books")
+    # The window is tall enough that the second page loads by itself.
+    qtbot.waitUntil(lambda: grid.property("count") == 7, timeout=5000)
+    assert messages == []
+
+
+def test_locked_catalog_shows_the_sign_in_banner(qtbot, ui):
+    window, controller, messages = ui
+    catalogs = controller.catalogs
+    home = catalogs.catalogs.rows[2]["catalogId"]
+    catalogs.selectCatalog(home)
+    settle(qtbot, catalogs)
+    banner = find(window, "catalogBanner")
+    assert banner.property("visible")
+    assert banner.property("title") == "Signed out of Home server"
+    shot(window, "13-signed-out")
+
+    dialog = find(window, "signInDialog")
+    window.setProperty("visible", True)
+    from PySide6.QtCore import Q_ARG, QMetaObject
+
+    QMetaObject.invokeMethod(window, "signIn", Q_ARG(int, home))
+    qtbot.waitUntil(lambda: dialog.property("visible"), timeout=2000)
+    find(window, "signInPasswordField").setProperty("text", PASSWORD)
+    with qtbot.waitSignal(catalogs.signInFinished, timeout=5000):
+        QMetaObject.invokeMethod(dialog, "submit")
+    settle(qtbot, catalogs)
+    assert not banner.property("visible")
+    assert catalogs.catalogs.rows[2]["status"] == "ok"
+    assert messages == []
+
+
+def test_add_catalog_dialog(qtbot, ui):
+    window, controller, messages = ui
+    dialog = find(window, "addCatalogDialog")
+    from PySide6.QtCore import QMetaObject
+
+    QMetaObject.invokeMethod(dialog, "open")
+    qtbot.waitUntil(lambda: dialog.property("opened"), timeout=2000)
+    find(window, "catalogUrlField").setProperty("text", "https://komga.example.net/opds/v2/catalog")
+    with qtbot.waitSignal(controller.catalogs.connectionTested, timeout=5000):
+        QMetaObject.invokeMethod(dialog, "test")
+    qtbot.wait(50)
+    assert find(window, "signInSwitch").property("checked")  # switched on by the 401
+    assert find(window, "catalogTestResult").property("text") == "This catalog asks you to sign in."
+    assert not find(window, "addCatalogButton").property("enabled")
+
+    find(window, "catalogUserField").setProperty("text", USERNAME)
+    find(window, "catalogPasswordField").setProperty("text", PASSWORD)
+    with qtbot.waitSignal(controller.catalogs.connectionTested, timeout=5000):
+        QMetaObject.invokeMethod(dialog, "test")
+    qtbot.wait(250)
+    assert find(window, "catalogTestResult").property("text") == "Connected · OPDS 2.0"
+    assert find(window, "catalogNameField").property("text") == "Komga"
+    assert find(window, "addCatalogButton").property("enabled")
+    shot(window, "10-add-catalog")
+
+    QMetaObject.invokeMethod(dialog, "add")
+    settle(qtbot, controller.catalogs)
+    assert controller.catalogs.page["catalogName"] == "Komga"
+    assert controller.catalogs.catalogs.count == 4
+    assert messages == []

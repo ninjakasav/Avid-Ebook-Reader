@@ -21,6 +21,7 @@ Window {
     visible: true
     title: page === "gallery" ? qsTr("Components — Avid")
                               : qsTr("%1 — Avid").arg(Backend.app.reader.active ? Backend.app.reader.title
+                                                       : Backend.app.catalogs.active ? (Backend.app.catalogs.page.catalogName ?? "")
                                                        : (Backend.app.current.title ?? qsTr("Library")))
 
     onSidebarCollapsedChanged: Backend.app.setSetting("sidebar.collapsed", sidebarCollapsed ? "true" : "false")
@@ -66,6 +67,8 @@ Window {
                 onCollapseRequested: appWindow.sidebarCollapsed = true
                 onAddLibraryRequested: addLibraryDialog.open()
                 onRemoveLibraryRequested: (libraryId, name) => appWindow.confirmRemove(libraryId, name)
+                onAddCatalogRequested: addCatalogDialog.open()
+                onSignInRequested: (catalogId) => appWindow.signIn(catalogId)
 
                 Behavior on opacity {
                     NumberAnimation { duration: Theme.animationDuration }
@@ -90,7 +93,8 @@ Window {
             anchors.right: parent.right
             height: parent.height
             visible: !Backend.app.reader.active
-            sourceComponent: appWindow.page === "gallery" ? galleryPage : libraryPage
+            sourceComponent: appWindow.page === "gallery" ? galleryPage
+                           : Backend.app.catalogs.active ? catalogPage : libraryPage
         }
 
         Loader {
@@ -136,6 +140,28 @@ Window {
         }
     }
 
+    Component {
+        id: catalogPage
+
+        CatalogView {
+            onSignInRequested: (catalogId) => appWindow.signIn(catalogId)
+        }
+    }
+
+    function signIn(catalogId: int) {
+        const rows = Backend.app.catalogs.catalogs
+        for (let i = 0; i < rows.count; ++i) {
+            const row = rows.get(i)
+            if (row.catalogId === catalogId) {
+                signInDialog.catalogId = catalogId
+                signInDialog.catalogName = row.name
+                signInDialog.username = row.username
+                signInDialog.open()
+                return
+            }
+        }
+    }
+
     function confirmRemove(libraryId: int, name: string) {
         removeDialog.libraryId = libraryId
         removeDialog.libraryName = name
@@ -146,6 +172,18 @@ Window {
         id: addLibraryDialog
 
         objectName: "addLibraryDialog"
+    }
+
+    AddCatalogDialog {
+        id: addCatalogDialog
+
+        objectName: "addCatalogDialog"
+    }
+
+    SignInDialog {
+        id: signInDialog
+
+        objectName: "signInDialog"
     }
 
     RemoveLibraryDialog {

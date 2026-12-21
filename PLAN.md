@@ -344,6 +344,17 @@ Each milestone ends with a working app and with its design frames reproduced. Do
 - CatalogView: nav rows, NEWEST shelf, acquisition grid, infinite scroll, search, facets, breadcrumb.
 - **Done when:** frames 10 and 11 match, and the five fixture servers browse correctly in tests. A wrong password shows "Sign-in required", and the Info banner offers Sign in….
 
+**As built (2026-12-20):** `avid/core/opds/` (model, Atom, OPDS 2, client, catalogs, match), migration 0005, `avid/ui/catalogs.py`, and `CatalogView`, `AddCatalogDialog`, `SignInDialog`, `CatalogRow`, `NavRow`, `CatalogBookCard`. Tests: `tests/core/test_opds.py`, `tests/ui/test_catalogs.py`, `tests/ui/test_catalog_view.py`. Notes:
+
+- The fixture feeds are hand-written in each server's shape, not recorded (no network in this step); `tests/fixtures/feeds/README.md` says what each one exercises. `python -m tests.fixtures.feeds.servers` serves them on ports 8461–8465 for trying the app (Calibre and Komga sign in as `reader` / `fixture-password`).
+- XML goes through defusedxml. Basic credentials go only to the catalog's own origin (scheme, host, port), including on redirects. Responses are capped (16 MB feeds, 8 MB images). Feeds are cached 5 minutes and revalidated with ETag/Last-Modified.
+- The version label is "OPDS 1.2" when link types carry `kind=`, else "OPDS 1"; "OPDS 2.0" for JSON. The book count comes from the feed's total or from a root link to a book list (`kind=acquisition`, or titled "All …"), so a count of libraries or authors isn't shown as books.
+- NEWEST shelf: an OPDS 2 group with publications (titled as the server names it, e.g. KEEP READING), else the root's `sort/new` link or a link titled Newest/Recent/Latest.
+- "In library" matches identifiers (urn:uuid, ISBN, `url:`, plain URLs) and then title (before `:` or `;`) plus the first author's surname.
+- Covers come through `image://opds/<catalog>/<key>`, an async provider with its own threads, so a slow catalog never holds up library covers. A cover that fails falls back to the generated one.
+- Facets show as one Select per facet group. The "Save to" select (frame 12) is M4.
+- Download buttons are present but disabled until M4. `AVID_KEYRING=memory` keeps passwords out of the system keyring for scratch runs.
+
 ### M4 · Downloads (1 week)
 - Download queue, `.part` streaming, verify, rename, index one file. "Save to" menu, popover, badge, retry and resume, cancel.
 - **Done when:** frame 12 and the download rows on frame 13 match. Killing the app mid-download and restarting resumes the download. A malicious feed entry (title `../../x`, a huge file, a wrong MIME type) cannot write outside the library.
