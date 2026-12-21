@@ -1,7 +1,9 @@
 import QtQuick
 
 // Design component "Book card": cover plus the title under it, and the formats the book
-// comes in when there are several ("EPUB · KEPUB · FB2").
+// comes in when there are several ("EPUB · KEPUB · FB2"). Titles stay on one line so the
+// grid keeps its rhythm; a cut-off title opens up in place, whole, while the card is
+// hovered or has keyboard focus.
 Item {
     id: root
 
@@ -17,9 +19,13 @@ Item {
     signal activated
     signal menuRequested(real x, real y)
 
+    readonly property bool showFullTitle: titleText.truncated
+                                          && ((mouse.containsMouse && available) || activeFocus)
+
     implicitWidth: 168
     implicitHeight: 302
     opacity: available ? 1 : 0.4
+    z: showFullTitle ? 1 : 0   // over the next row's covers
 
     // Tab reaches each card; Return opens the book, the Menu key opens its menu.
     activeFocusOnTab: true
@@ -46,6 +52,8 @@ Item {
     }
 
     Text {
+        id: titleText
+
         y: 264
         width: parent.width
         text: root.title
@@ -66,6 +74,36 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
         renderType: Text.NativeRendering
+    }
+
+    // The whole title, over the one-line title (same type, same centre line).
+    Rectangle {
+        objectName: "fullTitle"
+        x: -Theme.space2
+        y: titleText.y - Theme.space1 - 1
+        width: parent.width + 2 * Theme.space2
+        height: fullTitle.implicitHeight + 2 * Theme.space1 + 2
+        visible: root.showFullTitle
+        radius: Theme.radiusSmall
+        color: Theme.bgSurface
+        border.width: 1
+        border.color: Theme.borderStrong
+
+        Text {
+            id: fullTitle
+
+            x: Theme.space2
+            y: Theme.space1 + 1
+            width: parent.width - 2 * Theme.space2
+            text: root.title
+            font: Theme.fontUiBody
+            color: Theme.textPrimary
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            maximumLineCount: 5
+            elide: Text.ElideRight
+            renderType: Text.NativeRendering
+        }
     }
 
     MouseArea {

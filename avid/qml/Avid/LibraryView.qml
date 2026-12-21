@@ -324,6 +324,9 @@ Item {
 
                         required property var modelData
 
+                        // An opened-up title reaches below the row: lift the row too.
+                        onShowFullTitleChanged: row.z = showFullTitle ? 1 : 0
+
                         title: modelData.title
                         authors: modelData.authors
                         coverSource: modelData.coverSource
