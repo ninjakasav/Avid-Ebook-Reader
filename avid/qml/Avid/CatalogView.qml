@@ -9,6 +9,7 @@ Item {
     id: root
 
     readonly property var catalogs: Backend.app.catalogs
+    readonly property var downloads: Backend.app.downloads
     readonly property var page: catalogs.page
     readonly property bool loading: page.loading ?? false
     readonly property string errorKind: page.errorKind ?? ""
@@ -25,6 +26,12 @@ Item {
     readonly property int contentWidth: width - 2 * margin
 
     signal signInRequested(int catalogId)
+
+    function download(pubId: string) {
+        const problem = catalogs.download(pubId)
+        if (problem.length > 0)
+            downloadError.body = problem
+    }
 
     onErrorKindChanged: bannerDismissed = false
 
@@ -126,6 +133,19 @@ Item {
             }
         }
 
+        // Where downloaded books go (frame 12); remembered between catalogs.
+        Select {
+            objectName: "saveToSelect"
+            width: 200
+            visible: root.page.kind === "acquisition" || root.catalogs.shelf.count > 0
+            label: qsTr("Save to")
+            model: root.downloads.libraryChoices
+            textRole: "text"
+            valueRole: "value"
+            currentIndex: count > 0 ? Math.max(0, indexOfValue(root.downloads.libraryId)) : -1
+            onActivated: root.downloads.setLibrary(currentValue)
+        }
+
         SearchField {
             id: searchField
 
@@ -191,6 +211,31 @@ Item {
         secondaryText: qsTr("Not now")
         onActionClicked: root.authError ? root.signInRequested(root.page.catalogId) : root.catalogs.refresh()
         onSecondaryClicked: root.bannerDismissed = true
+    }
+
+    // Why a download couldn't be queued (no library, the library is offline).
+    Banner {
+        id: downloadError
+
+        objectName: "downloadError"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.space6
+        z: 2
+        width: Math.min(root.contentWidth, 520)
+        visible: body.length > 0
+        kind: "warning"
+        title: qsTr("Couldn't download")
+        secondaryText: qsTr("Dismiss")
+        onSecondaryClicked: body = ""
+        onBodyChanged: if (body.length > 0) hideTimer.restart()
+
+        Timer {
+            id: hideTimer
+
+            interval: 6000
+            onTriggered: downloadError.body = ""
+        }
     }
 
     Text {
@@ -325,9 +370,15 @@ Item {
                         required paletteIndex
                         required action
                         required formatText
+                        required downloadState
+                        required downloadFraction
+                        required property string pubId
 
                         visible: index < root.bookColumns
                         onPurchaseClicked: root.catalogs.openExternal(pageUrl)
+                        onDownloadClicked: root.download(pubId)
+                        onCancelClicked: root.downloads.cancelEntry(root.catalogs.currentCatalogId, pubId)
+                        onRetryClicked: root.downloads.retryEntry(root.catalogs.currentCatalogId, pubId)
                     }
                 }
             }
@@ -346,8 +397,14 @@ Item {
             required paletteIndex
             required action
             required formatText
+            required downloadState
+            required downloadFraction
+            required property string pubId
 
             onPurchaseClicked: root.catalogs.openExternal(pageUrl)
+            onDownloadClicked: root.download(pubId)
+            onCancelClicked: root.downloads.cancelEntry(root.catalogs.currentCatalogId, pubId)
+            onRetryClicked: root.downloads.retryEntry(root.catalogs.currentCatalogId, pubId)
         }
 
         footer: Item {

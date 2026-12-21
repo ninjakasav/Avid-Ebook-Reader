@@ -44,6 +44,8 @@ ReaderView 1.0 ReaderView.qml
 CatalogRow 1.0 CatalogRow.qml
 NavRow 1.0 NavRow.qml
 CatalogBookCard 1.0 CatalogBookCard.qml
+DownloadsPopover 1.0 DownloadsPopover.qml
+ProgressLine 1.0 ProgressLine.qml
 CatalogView 1.0 CatalogView.qml
 AddCatalogDialog 1.0 AddCatalogDialog.qml
 SignInDialog 1.0 SignInDialog.qml

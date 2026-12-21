@@ -16,7 +16,8 @@ from avid.core.db import Database
 from avid.core.opds.catalogs import Secrets
 from avid.ui.controller import AppController
 from tests.core import books
-from tests.fixtures.feeds.servers import BY_NAME, PASSWORD, USERNAME, transport
+from tests.fixtures.feeds.servers import BY_NAME, PASSWORD, USERNAME
+from tests.ui.test_downloads import Wire
 from tests.ui.test_qml import qml_messages  # noqa: F401  (fixture)
 
 SE = BY_NAME["standardebooks"]
@@ -24,7 +25,12 @@ CALIBRE = BY_NAME["calibre"]
 
 
 @pytest.fixture
-def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
+def wire():
+    return Wire()
+
+
+@pytest.fixture
+def ui(qtbot, qml_messages, tmp_path, wire):  # noqa: F811
     books.make_epub(
         tmp_path / "Books" / "pp.epub",
         "Pride and Prejudice",
@@ -37,7 +43,7 @@ def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
         CoverCache(tmp_path / "covers"),
         watch=False,
         secrets=Secrets(memory=True),
-        opds_transport=transport(),
+        opds_transport=wire.transport(),
     )
     with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
         controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
@@ -160,4 +166,61 @@ def test_add_catalog_dialog(qtbot, ui):
     settle(qtbot, controller.catalogs)
     assert controller.catalogs.page["catalogName"] == "Komga"
     assert controller.catalogs.catalogs.count == 4
+    assert messages == []
+
+
+def test_downloads_on_cards_in_the_popover_and_the_badge(qtbot, ui, wire, tmp_path):
+    import httpx
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QAction  # noqa: F401  (keeps QtGui loaded for QTest)
+    from PySide6.QtTest import QTest
+
+    window, controller, messages = ui
+    catalogs, downloads = controller.catalogs, controller.downloads
+    catalogs.selectCatalog(catalogs.catalogs.rows[0]["catalogId"])
+    settle(qtbot, catalogs, 0)
+    catalogs.openFeed("https://standardebooks.org/feeds/opds/subjects/fiction", "Fiction")
+    settle(qtbot, catalogs)
+    grid = find(window, "catalogGrid")
+    qtbot.waitUntil(lambda: grid.property("count") == 7, timeout=5000)
+    assert find(window, "saveToSelect").property("visible")
+    badge = find(window, "downloadsBadge")
+    assert not badge.property("visible")
+
+    rows = [r for r in catalogs.publications.rows if r["action"] == "download"]
+    done, failed, held = rows[0], rows[1], rows[2:5]
+    with qtbot.waitSignal(downloads.bookIndexed, timeout=10_000):
+        catalogs.download(done["pubId"])
+    wire.override[httpx.URL(failed["href"]).path] = httpx.Response(404)
+    catalogs.download(failed["pubId"])
+    qtbot.waitUntil(lambda: downloads.model.rows[-1]["downloadState"] == "failed", timeout=5000)
+    wire.gate.clear()
+    for r in held:
+        catalogs.download(r["pubId"])
+    try:
+        states = {r["title"]: (r["action"], r["downloadState"]) for r in catalogs.publications.rows}
+        assert states[done["title"]] == ("inLibrary", "")
+        assert states[failed["title"]] == ("download", "failed")
+        assert [states[r["title"]][1] for r in held] == ["active", "active", "queued"]
+        assert badge.property("visible")
+
+        button = find(window, "downloadsButton")
+        assert isinstance(button, QQuickItem)
+        centre = button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+        popover = find(window, "downloadsPopover")
+        qtbot.waitUntil(lambda: popover.property("opened"), timeout=2000)
+        assert find(window, "downloadList").property("count") == 5
+        qtbot.wait(300)
+        shot(window, "12-downloads")
+    finally:
+        wire.gate.set()
+    qtbot.waitUntil(
+        lambda: not any(r["downloadState"] == "active" for r in downloads.model.rows),
+        timeout=10_000,
+    )
+    find(window, "clearFinished")
+    downloads.clearFinished()
+    assert downloads.model.count == 1  # the failed one stays, for Retry
+    assert badge.property("visible")
     assert messages == []

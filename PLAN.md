@@ -359,6 +359,14 @@ Each milestone ends with a working app and with its design frames reproduced. Do
 - Download queue, `.part` streaming, verify, rename, index one file. "Save to" menu, popover, badge, retry and resume, cancel.
 - **Done when:** frame 12 and the download rows on frame 13 match. Killing the app mid-download and restarting resumes the download. A malicious feed entry (title `../../x`, a huge file, a wrong MIME type) cannot write outside the library.
 
+**As built (2026-12-20):** `avid/core/downloads.py` (names, checks, queue store), migration 0006, `OpdsClient.download` (streams with Range resume), `Scanner.index_file`, `avid/ui/downloads.py` (`DownloadController`), and `DownloadsPopover`, `ProgressLine`, the card states and the "Save to" select. Tests: `tests/core/test_downloads.py`, `tests/ui/test_downloads.py`, and a view test in `tests/ui/test_catalog_view.py`. Notes:
+- Downloads use the catalog's own client, so credentials still go only to the catalog's origin. Two run at a time; progress reaches the UI at 10 Hz and the database every 2 s.
+- Every part of the path comes from metadata. Words made only of dots are dropped (`../../x` → `x`), as are separators, control characters, leading dots and device names, and each part is capped. The final path, and the folder after `mkdir`, must resolve inside the library root (symlinks included). The `.part` is renamed with a hard link, so an existing file is never overwritten.
+- What arrives is checked: an HTML/JSON/text content type, an empty file, a broken zip, an EPUB without `mimetype`, or a missing MOBI header fails the download and deletes the `.part`. FB2 may arrive zipped and is saved as `.fb2.zip`. Files over 1 GB are refused.
+- Quitting leaves running rows `active` with their `.part`; the next start queues them again and resumes. Cancel deletes the `.part`. Removing a catalog keeps its download history (`catalog_id` becomes NULL, the name is kept).
+- A finished download counts as "In library" by its entry id as long as the book is still in the library.
+- The SidebarRail (collapsed sidebar) has no downloads button yet.
+
 ### M5 · Polish and packaging (1–2 weeks)
 - MOBI/AZW3 metadata, watch folders, settings page, "Use system title bar", accessibility (`Accessible.name` and `role` on every control, full keyboard navigation, focus rings), HiDPI checks.
 - Packaging: **Flatpak** on the KDE runtime with the PySide6 BaseApp (which includes QtWebEngine) as the main target, with an AppImage as a fallback.

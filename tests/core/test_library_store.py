@@ -13,10 +13,10 @@ def store(tmp_path):
 
 def test_migrations_are_applied_once(tmp_path):
     db = Database(tmp_path / "x.sqlite3")
-    assert db.schema_version == 5
+    assert db.schema_version == 6
     db.close()
     db = Database(tmp_path / "x.sqlite3")
-    assert db.schema_version == 5
+    assert db.schema_version == 6
     db.close()
 
 

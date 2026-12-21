@@ -14,7 +14,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -28,6 +28,9 @@ from avid.core.opds.client import OpdsClient, OpdsError, loggable, plain_http_to
 from avid.core.opds.match import LibraryIndex
 from avid.core.opds.model import Feed, NavEntry, Publication, offer
 from avid.ui.jobs import JobRunner
+
+if TYPE_CHECKING:
+    from avid.ui.downloads import DownloadController
 from avid.ui.models import DictListModel
 
 SHELF_SIZE = 10
@@ -79,6 +82,8 @@ class PublicationListModel(DictListModel):
         "pageUrl",
         "bookId",
         "summary",
+        "downloadState",  # "" | queued | active | failed
+        "downloadFraction",
     )
 
 
@@ -128,6 +133,7 @@ class CatalogController(QObject):
         self._transport = transport
         self._clients: dict[int, OpdsClient] = {}
         self._clients_lock = threading.Lock()
+        self.downloads: DownloadController | None = None  # set by AppController
         self._cover_dir = cover_dir or (paths.cache_dir() / "opds-covers")
         self._cover_dir.mkdir(parents=True, exist_ok=True)
         self._cover_pool = ThreadPoolExecutor(4, thread_name_prefix="avid-cover")
@@ -571,7 +577,9 @@ class CatalogController(QObject):
 
         def fetch():
             feed = client.feed(url)
-            return feed, self._pub_rows(catalog_id, feed.publications, LibraryIndex.build(self.db))
+            return feed, self._pub_rows(
+                catalog_id, feed.publications, LibraryIndex.build(self.db, catalog_id)
+            )
 
         def done(result) -> None:
             if generation != self._generation:
@@ -595,6 +603,50 @@ class CatalogController(QObject):
             self.pageChanged.emit()
 
         self.jobs.submit(fetch, done, failed)
+
+    # -- downloads -----------------------------------------------------------------------
+
+    @Slot(str, result=str)
+    def download(self, pub_id: str) -> str:
+        """Queue a book for the "Save to" library. Returns an error, or ""."""
+        browse = self._browse
+        if browse is None or self.downloads is None:
+            return ""
+        row = next((r for r in [*self._pubs.rows, *self._shelf.rows] if r["pubId"] == pub_id), None)
+        if row is None or row["action"] != "download" or not row["href"]:
+            return ""
+        catalog = self.store.get(browse.catalog_id)
+        if catalog is None:
+            return ""
+        return self.downloads.enqueue(
+            catalog_id=catalog.id,
+            catalog_name=catalog.name,
+            entry_id=pub_id,
+            title=row["title"],
+            authors=row["authors"],
+            url=row["href"],
+            mime=row["mime"],
+            fmt=row["format"],
+            size=row["size"],
+        )
+
+    def entry_changed(
+        self, catalog_id: int, entry_id: str, state: str, fraction: float, book_id: int
+    ) -> None:
+        """A download's state, shown on its card if the card is on screen."""
+        if self._browse is None or self._browse.catalog_id != catalog_id:
+            return
+        if state == "inLibrary":
+            changes: dict[str, Any] = {
+                "action": "inLibrary",
+                "bookId": book_id,
+                "downloadState": "",
+                "downloadFraction": 1.0,
+            }
+        else:
+            changes = {"downloadState": state, "downloadFraction": fraction}
+        self._pubs.update_where("pubId", entry_id, **changes)
+        self._shelf.update_where("pubId", entry_id, **changes)
 
     @Slot(str)
     def openExternal(self, url: str) -> None:
@@ -629,7 +681,7 @@ class CatalogController(QObject):
 
         def fetch():
             feed = client.feed(top.url, fresh=fresh)
-            index = LibraryIndex.build(self.db)
+            index = LibraryIndex.build(self.db, catalog_id)
             return feed, self._pub_rows(catalog_id, feed.publications, index)
 
         def done(result) -> None:
@@ -688,7 +740,9 @@ class CatalogController(QObject):
             return (
                 title,
                 href,
-                self._pub_rows(catalog_id, pubs[:SHELF_SIZE], LibraryIndex.build(self.db)),
+                self._pub_rows(
+                    catalog_id, pubs[:SHELF_SIZE], LibraryIndex.build(self.db, catalog_id)
+                ),
             )
 
         def done(result) -> None:
@@ -786,9 +840,13 @@ class CatalogController(QObject):
             book_id = index.find(pub)
             action = "inLibrary" if book_id is not None else o.action
             fmt = FORMAT_NAMES.get(o.format, o.format.upper())
+            pub_id = pub.id or f"{catalog_id}:{i}:{pub.title}"
+            state, fraction = ("", 0.0)
+            if self.downloads is not None and action == "download":
+                state, fraction = self.downloads.state_for(catalog_id, pub_id)
             rows.append(
                 {
-                    "pubId": pub.id or f"{catalog_id}:{i}:{pub.title}",
+                    "pubId": pub_id,
                     "title": pub.title,
                     "authors": ", ".join(pub.authors),
                     **self._cover_fields(pub.thumb_url or pub.cover_url),
@@ -799,6 +857,11 @@ class CatalogController(QObject):
                     "pageUrl": o.href if o.action == "purchase" else "",
                     "bookId": book_id if book_id is not None else -1,
                     "summary": pub.summary,
+                    "downloadState": state,
+                    "downloadFraction": fraction,
+                    "format": o.format,
+                    "mime": o.mime,
+                    "size": o.size,
                 }
             )
         return rows

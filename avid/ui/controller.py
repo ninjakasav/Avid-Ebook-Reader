@@ -32,6 +32,7 @@ from avid.core.opds.catalogs import Secrets
 from avid.core.scanner import Scanner, ScanResult, dry_run
 from avid.core.search import SearchIndex
 from avid.ui.catalogs import CatalogController
+from avid.ui.downloads import DownloadController
 from avid.ui.jobs import JobRunner
 from avid.ui.models import (
     BookListModel,
@@ -159,6 +160,12 @@ class AppController(QObject):
             db, self.jobs, secrets or Secrets(memory=True), transport=opds_transport, parent=self
         )
         self._catalogs.changed.connect(self.currentChanged)
+        self._downloads = DownloadController(
+            db, self.scanner, self.jobs, self._catalogs.client, parent=self
+        )
+        self._catalogs.downloads = self._downloads
+        self._downloads.entryChanged.connect(self._catalogs.entry_changed)
+        self._downloads.bookIndexed.connect(self._book_indexed)
         self._columns = 5
         self._groups: list = []
         self._works: list[dict[str, Any]] = []  # the current library or shelf, unfiltered
@@ -216,6 +223,9 @@ class AppController(QObject):
     def _get_catalogs(self) -> CatalogController:
         return self._catalogs
 
+    def _get_downloads(self) -> DownloadController:
+        return self._downloads
+
     def _get_library_id(self) -> int:
         return self._library_id
 
@@ -263,6 +273,7 @@ class AppController(QObject):
     bookRows: BookRowsModel = Property(QObject, _get_rows, constant=True)  # type: ignore
     reader: ReaderController = Property(QObject, _get_reader, constant=True)  # type: ignore
     catalogs: CatalogController = Property(QObject, _get_catalogs, constant=True)  # type: ignore
+    downloads: DownloadController = Property(QObject, _get_downloads, constant=True)  # type: ignore
     currentLibraryId: int = Property(int, _get_library_id, notify=currentChanged)  # type: ignore
     currentShelf: str = Property(str, _get_shelf, notify=currentChanged)  # type: ignore
     current: dict[str, Any] = Property(dict, _get_current, notify=currentChanged)  # type: ignore
@@ -583,6 +594,14 @@ class AppController(QObject):
             self._rescan_after.discard(library_id)
             self.rescan(library_id)
 
+    def _book_indexed(self, library_id: int) -> None:
+        """A download became a book: show it without a rescan."""
+        self._reload_libraries()
+        if library_id == self._library_id:
+            self._reload_shelves()
+            self._reload_books()
+            self.currentChanged.emit()
+
     def _watched(self, library_id: int) -> None:
         self._watch_pending.add(library_id)
         self._watch_timer.start()
@@ -598,6 +617,7 @@ class AppController(QObject):
             cancel.set()
         if self._watcher is not None:
             self._watcher.stop()
+        self._downloads.shutdown()
         self._catalogs.shutdown()
         self.jobs.shutdown()
 
@@ -611,6 +631,8 @@ class AppController(QObject):
         }
         libs = self.store.list()
         self._libraries.set_rows(self._library_row(lib, scanning) for lib in libs)
+        if hasattr(self, "_downloads"):  # the "Save to" choices
+            self._downloads.libraries_changed()
         if self._watcher is not None:
             self._watcher.set_watched({lib.id: lib.root_path for lib in libs if lib.watch})
 

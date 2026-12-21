@@ -317,6 +317,27 @@ class Scanner:
         result.errors = len(self.store.scan_errors(library_id))
         return result
 
+    def index_file(self, library_id: int, rel_path: str) -> int | None:
+        """Add or refresh one file without scanning the whole library (a finished
+        download). Returns the book's id, or None when the file can't be read."""
+        lib = self.store.get(library_id)
+        if lib is None:
+            raise KeyError(library_id)
+        path = os.path.join(lib.root_path, rel_path)
+        st = os.stat(path)
+        f = DiskFile(rel_path, st.st_size, st.st_mtime)
+        known = self.db.query(
+            "SELECT id FROM books WHERE library_id = ? AND rel_path = ?", (library_id, rel_path)
+        )
+        changed = {rel_path: known[0]["id"]} if known else {}
+        item = self._extract(lib.root_path, f, None)
+        self._write(library_id, [item], changed, ScanResult())
+        assign_works(self.db, library_id)
+        row = self.db.query(
+            "SELECT id FROM books WHERE library_id = ? AND rel_path = ?", (library_id, rel_path)
+        )
+        return row[0]["id"] if row else None
+
     def _extract(self, root: str, f: DiskFile, cancel: threading.Event | None) -> _Extracted:
         item = _Extracted(f)
         if cancel is not None and cancel.is_set():
