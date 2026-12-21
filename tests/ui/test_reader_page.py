@@ -1,5 +1,6 @@
 """The reader in the real window: foliate-js in Qt WebEngine, offscreen."""
 
+import os
 import threading
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -257,3 +258,31 @@ def test_changing_the_layout_while_a_section_loads_raises_no_page_error(qtbot, w
     finally:
         qInstallMessageHandler(previous)
     assert errors == []
+
+
+def test_each_reading_font_loads_in_the_page(qtbot, window):
+    from avid.ui.reader import FONT_FAMILIES
+
+    controller, win = window(("Fonts", PARAGRAPH * 20))
+    reader, _ = open_book(qtbot, controller, "Fonts")
+    guard = avid_app.web_profile()[1]
+    files = {
+        "Literata": "Literata.ttf",
+        "EB Garamond": "EBGaramond.ttf",
+        "Atkinson Hyperlegible": "AtkinsonHyperlegible-Regular.ttf",
+        "OpenDyslexic": "OpenDyslexic-Regular.otf",
+    }
+    assert set(files) <= {value for value, _ in FONT_FAMILIES}
+    for family, file in files.items():
+        reader.setFontFamily(family)
+        qtbot.waitUntil(
+            lambda file=file: any(u.endswith(f"/fonts/{file}") for u in guard.allowed()),
+            timeout=10_000,
+        )
+        shots = os.environ.get("SHOTS")
+        if shots:  # SHOTS=<dir> saves a page in each font
+            qtbot.wait(600)
+            Path(shots).mkdir(parents=True, exist_ok=True)
+            win.grabWindow().save(str(Path(shots) / f"font-{file.split('.')[0]}.png"))
+    assert reader.error == ""
+    reader.setFontFamily("book")

@@ -176,7 +176,17 @@ THEMES: dict[str, dict[str, Any]] = {
 }
 CHROME = {"window": "#1B1B1B", "chrome": "#8C8C8C", "accent": "#D9A03C"}
 
-FONT_FAMILIES = (("book", "Book's fonts"), ("Merriweather", "Merriweather"), ("Inter", "Inter"))
+# Bundled in avid/assets/fonts (all SIL Open Font License). Serifs first, then sans,
+# then OpenDyslexic, whose letter shapes are weighted for readers with dyslexia.
+FONT_FAMILIES = (
+    ("book", "Book's fonts"),
+    ("Merriweather", "Merriweather"),
+    ("Literata", "Literata"),
+    ("EB Garamond", "EB Garamond"),
+    ("Inter", "Inter"),
+    ("Atkinson Hyperlegible", "Atkinson Hyperlegible"),
+    ("OpenDyslexic", "OpenDyslexic"),
+)
 DEFAULT_FONT = {
     "family": "book",
     "size": 16.5,

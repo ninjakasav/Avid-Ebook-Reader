@@ -51,7 +51,7 @@ def configure_logging() -> None:
 
 def load_fonts() -> set[str]:
     families: set[str] = set()
-    for path in sorted(FONTS_DIR.glob("*.ttf")):
+    for path in sorted([*FONTS_DIR.glob("*.ttf"), *FONTS_DIR.glob("*.otf")]):
         font_id = QFontDatabase.addApplicationFont(str(path))
         if font_id >= 0:
             families.update(QFontDatabase.applicationFontFamilies(font_id))
