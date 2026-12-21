@@ -31,6 +31,7 @@ from avid.core.metadata import FORMAT_PRIORITY
 from avid.core.opds.catalogs import Secrets
 from avid.core.scanner import Scanner, ScanResult, dry_run
 from avid.core.search import SearchIndex
+from avid.ui.appearance import AppearanceController
 from avid.ui.catalogs import CatalogController
 from avid.ui.downloads import DownloadController
 from avid.ui.jobs import JobRunner
@@ -155,7 +156,10 @@ class AppController(QObject):
         self._books = BookListModel(self)
         self._continue = ContinueReadingModel(self)
         self._rows = BookRowsModel(self)
+        self._appearance = AppearanceController(db, self)
         self._reader = ReaderController(db, self)
+        self._appearance.changed.connect(self._follow_appearance)
+        self._follow_appearance()
         self._reader.closed.connect(self._reader_closed)
         self._reader.changed.connect(self._reader_changed)
         secrets = secrets or Secrets(memory=True)
@@ -225,6 +229,13 @@ class AppController(QObject):
     def _get_reader(self) -> ReaderController:
         return self._reader
 
+    def _follow_appearance(self) -> None:
+        a = self._appearance
+        self._reader.follow_appearance(a.resolved_mode, a._get_colors())
+
+    def _get_appearance(self) -> AppearanceController:
+        return self._appearance
+
     def _get_sync(self) -> SyncController:
         return self._sync
 
@@ -287,6 +298,7 @@ class AppController(QObject):
     reader: ReaderController = Property(QObject, _get_reader, constant=True)  # type: ignore
     catalogs: CatalogController = Property(QObject, _get_catalogs, constant=True)  # type: ignore
     sync: SyncController = Property(QObject, _get_sync, constant=True)  # type: ignore
+    appearance: AppearanceController = Property(QObject, _get_appearance, constant=True)  # type: ignore
     downloads: DownloadController = Property(QObject, _get_downloads, constant=True)  # type: ignore
     version: str = Property(str, _get_version, constant=True)  # type: ignore
     currentLibraryId: int = Property(int, _get_library_id, notify=currentChanged)  # type: ignore

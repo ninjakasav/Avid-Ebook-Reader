@@ -27,7 +27,7 @@ T.Switch {
             width: 12
             height: 12
             radius: 6
-            color: control.checked ? Theme.bgWindow : control.hovered ? Theme.textPrimary : Theme.textSecondary
+            color: control.checked ? Theme.onAccent : control.hovered ? Theme.textPrimary : Theme.textSecondary
 
             Behavior on x {
                 NumberAnimation { duration: 120; easing.type: Easing.OutCubic }

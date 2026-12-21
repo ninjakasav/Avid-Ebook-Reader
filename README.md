@@ -60,7 +60,8 @@ tools/qmllint.sh
 
 ## Design tokens
 
-`avid/qml/Avid/Theme.qml` is generated from the design file. Do not edit it by hand:
+`avid/qml/Avid/DesignTokens.qml` is generated from the design file (`Theme.qml` derives
+from it and applies the appearance mode and accent). Do not edit it by hand:
 
 ```bash
 .venv/bin/python tools/export_tokens.py ../Designs/Avid.figcraft

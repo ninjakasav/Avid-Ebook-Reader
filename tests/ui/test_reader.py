@@ -14,7 +14,7 @@ from avid.ui.controller import AppController
 from avid.ui.reader import KEY_ACTIONS, THEMES, ReaderController, bookmark_label, step
 from tests.core import books
 
-THEME_QML = Path(__file__).resolve().parents[2] / "avid" / "qml" / "Avid" / "Theme.qml"
+THEME_QML = Path(__file__).resolve().parents[2] / "avid" / "qml" / "Avid" / "DesignTokens.qml"
 
 
 @pytest.fixture
@@ -145,16 +145,16 @@ def test_settings_are_remembered(app):
     reader = app.reader
     log = sent(reader)
     reader.setLayout("scroll")
-    reader.setTheme("night")
+    reader.setTheme("sepia")
     reader.stepFontSize(1)
     reader.setOverrideFonts(True)
     reader.setLayout("nonsense")
     assert log[0] == ("layout", {"mode": "scroll"})
-    assert log[1][0] == "theme" and log[1][1]["page"] == THEMES["night"]["page"]
+    assert log[1][0] == "theme" and log[1][1]["page"] == THEMES["sepia"]["page"]
     font = {"family": "book", "size": 17, "lineHeight": 1.62, "override": True, "width": 720}
     assert log[-1] == ("font", font)
     again = ReaderController(app.db)
-    assert again.layout == "scroll" and again.themeName == "night"
+    assert again.layout == "scroll" and again.themeName == "sepia"
     assert again.fontSize == 17 and again.overrideFonts
 
 

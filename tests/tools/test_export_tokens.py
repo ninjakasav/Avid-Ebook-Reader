@@ -7,7 +7,7 @@ import pytest
 from tools import export_tokens as et
 
 DESIGN = Path(__file__).resolve().parents[3] / "Designs" / "Avid.figcraft"
-THEME = Path(__file__).resolve().parents[2] / "avid" / "qml" / "Avid" / "Theme.qml"
+THEME = Path(__file__).resolve().parents[2] / "avid" / "qml" / "Avid" / "DesignTokens.qml"
 
 
 @pytest.mark.parametrize(
@@ -64,7 +64,8 @@ def _doc():
 
 def test_render_from_document():
     qml = et.render(_doc(), "test.figcraft")
-    assert 'readonly property color accent: "#D9A03C"' in qml
+    assert '    property color accent: "#D9A03C"' in qml  # Theme.qml rebinds colours
+    assert "pragma Singleton" not in qml
     assert "spacing" not in qml.split("// Spacing")[0]  # non-colour variables are skipped
     assert (
         'readonly property font fontUiNote: Qt.font({ family: "Inter", pixelSize: 17, '
@@ -84,4 +85,6 @@ def test_load_document_reads_zip(tmp_path):
 @pytest.mark.skipif(not DESIGN.exists(), reason="design file not available")
 def test_committed_theme_is_up_to_date():
     expected = et.render(et.load_document(DESIGN), DESIGN.name)
-    assert THEME.read_text() == expected, "run tools/export_tokens.py to regenerate Theme.qml"
+    assert THEME.read_text() == expected, (
+        "run tools/export_tokens.py to regenerate DesignTokens.qml"
+    )

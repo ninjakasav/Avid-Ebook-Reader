@@ -12,7 +12,7 @@ T.Button {
     readonly property bool small: size === "small"
     readonly property color foreground: {
         if (kind === "primary")
-            return Theme.bgWindow;
+            return Theme.onAccent;
         if (kind === "secondary")
             return Theme.textPrimary;
         return control.hovered ? Theme.textPrimary : Theme.textSecondary;

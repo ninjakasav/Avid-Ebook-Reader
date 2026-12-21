@@ -39,6 +39,8 @@ def main(argv: list[str] | None = None) -> int:
         "--demo-dir", type=Path, default=Path(__file__).resolve().parent.parent / "build" / "demo"
     )
     ap.add_argument("--add-dialog", action="store_true", help="open the Add library dialog")
+    ap.add_argument("--mode", choices=["dark", "oled", "light"], help="appearance mode")
+    ap.add_argument("--accent", help="accent: a preset's name or #RRGGBB")
     ap.add_argument("-o", "--output", type=Path, required=True)
     args = ap.parse_args(argv)
 
@@ -52,6 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     app.setFont(font)
     controller = avid_app.create_controller(watch=False)
     controller.selectLibrary(library_id)
+    if args.mode:
+        controller.appearance.setMode(args.mode)
+    if args.accent:
+        controller.appearance.setAccent(args.accent)
     engine = avid_app.create_engine(args.page, controller)
     roots = engine.rootObjects()
     if not roots:
