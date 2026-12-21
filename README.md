@@ -4,7 +4,20 @@ A desktop e-reader for local ebook libraries and OPDS catalogs, built with Pytho
 
 See [PLAN.md](PLAN.md) for the implementation plan.
 
-## Run
+## Build and run
+
+`build.sh` covers the everyday tasks; `./build.sh` alone lists them.
+
+```bash
+./build.sh setup      # .venv with Avid and the development tools (needs uv)
+./build.sh run        # start Avid from the source tree (--gallery: component gallery)
+./build.sh check      # ruff, pyright, qmllint and the tests
+./build.sh flatpak    # build and install the Flatpak for this user
+./build.sh bundle     # build/Avid-<version>.flatpak, one file to share
+./build.sh appimage   # build/Avid-<version>-<arch>.AppImage
+```
+
+The same by hand:
 
 ```bash
 uv venv .venv
