@@ -38,6 +38,11 @@ WEIGHTS = {
 }
 
 
+# The design names fonts as published; Avid ships some under its own family name.
+# Merriweather's reserved name can't go on the weights Avid cuts from it.
+BUNDLED_FAMILY = {"Merriweather": "Avid Serif"}
+
+
 def identifier(name: str) -> str:
     """'bg/surface-hover' -> 'bgSurfaceHover', 'UI/Body strong' -> 'uiBodyStrong'."""
     parts = [p for p in re.split(r"[^0-9A-Za-z]+", name) if p]
@@ -96,7 +101,7 @@ def text_styles(doc: dict[str, Any]) -> list[TextStyle]:
         out.append(
             TextStyle(
                 ident="font" + identifier(s["name"])[:1].upper() + identifier(s["name"])[1:],
-                family=st["font_family"],
+                family=BUNDLED_FAMILY.get(st["font_family"]) or st["font_family"],
                 weight=WEIGHTS.get(weight_key, "Font.Normal"),
                 italic=italic,
                 size=size,

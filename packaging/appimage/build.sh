@@ -32,6 +32,8 @@ install -Dm644 "$ROOT/packaging/io.github.ninjakasav.Avid.desktop" "$APPDIR/io.g
 install -Dm644 "$ROOT/packaging/io.github.ninjakasav.Avid.svg" "$APPDIR/io.github.ninjakasav.Avid.svg"
 install -Dm644 "$ROOT/packaging/io.github.ninjakasav.Avid.metainfo.xml" \
     "$APPDIR/usr/share/metainfo/io.github.ninjakasav.Avid.appdata.xml"
+install -Dm644 -t "$APPDIR/usr/share/licenses/io.github.ninjakasav.Avid" \
+    "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md"
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"

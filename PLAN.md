@@ -1,6 +1,6 @@
 # Avid: implementation plan (Python + Qt Quick)
 
-Avid is a desktop e-reader. The design is in `/home/pizzacat/Projects/Designs/Avid.figcraft`. This plan covers how to build it with PySide6, QML, and Qt WebEngine for the reading view.
+Avid is a desktop e-reader. The design is in `Avid.figcraft`, kept next to the repository in `../Designs/`. This plan covers how to build it with PySide6, QML, and Qt WebEngine for the reading view.
 
 Scope, from the design and the requirements:
 
@@ -489,7 +489,15 @@ A note on its own, at this page.
 - Marker comments carry JSON (`<!-- avid {"u":…,"k":"h","c":…,"cfi":…,"ch":…,"p":…,"f":…,"t":…,"m":…} -->`, with "--" escaped), which survives any text in CFIs and chapter titles. A book with no annotations makes no note on the server.
 - A sync running while the reader edits keeps those edits and runs again; a note deleted on the server stays deleted unless this device has new changes for it.
 - Highlights are drawn with foliate's overlayer, multiplied into light paper and laid over dark paper. A page turn or resize closes the selection menu.
-- Not done yet: "Export notes…" from the library, and a run against a real Blinko server (the open questions above still stand). Blinko is assumed to take type 1 as a note and to file `#avid/books` as a tag.
+- First run against a real Blinko server (2026-12-21): Connect, then a book's first sync created one note (`upsert` with type 1 answered with the new id). Still to confirm there: the tag, an edit made in Blinko coming back, and a trashed note.
+
+**Remaining (planned 2026-12-21):**
+- **Export notes…:** in a book's menu in the library and in the sidebar's header, save the per-book document (the same Markdown that goes to the server) to a file the user picks, with a plain-text choice that leaves out the markers. Works without any note service.
+- **Counts in the library:** a book's menu shows "3 highlights · 2 notes" and opens the reader with the sidebar open; a book card with notes gets a small note mark next to its progress.
+- **Find the place:** going to an entry from the sidebar flashes its highlight twice (an overlayer pulse, or the reader's search-hit style for a standalone note) so the eye finds it on the page.
+- **Highlight from the keyboard:** with text selected, `H` highlights it in the last colour used and `N` opens a note on it; the selection menu is reachable with Tab.
+- **Blinko, settled:** on the real server, check the open questions above and record the answers here: the `#avid/books` tag appears on the note; an edit made in Blinko merges back; a note moved to Blinko's bin unlinks the book and the next edit makes a fresh note; how long a 500-highlight note takes to sync.
+- **Sync on quit, finished:** closing a book already starts the pending push; on quit, wait for it (a few seconds at most) before the job pool shuts down, so a note written just before closing isn't left until the next launch.
 
 Rough total: **6–9 weeks** for one developer up to M5, plus about two weeks for M6 and M7, and two to two and a half for M8.
 

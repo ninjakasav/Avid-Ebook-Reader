@@ -54,6 +54,7 @@ modules:
       - install -Dm644 packaging/io.github.ninjakasav.Avid.desktop ${FLATPAK_DEST}/share/applications/io.github.ninjakasav.Avid.desktop
       - install -Dm644 packaging/io.github.ninjakasav.Avid.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.ninjakasav.Avid.metainfo.xml
       - install -Dm644 packaging/io.github.ninjakasav.Avid.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.ninjakasav.Avid.svg
+      - install -Dm644 -t ${FLATPAK_DEST}/share/licenses/io.github.ninjakasav.Avid LICENSE THIRD_PARTY_NOTICES.md
     sources:
       - type: dir
         path: ../..

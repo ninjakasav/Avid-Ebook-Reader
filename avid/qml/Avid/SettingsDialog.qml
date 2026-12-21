@@ -565,7 +565,7 @@ Dialog {
             Text {
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.space1
-                text: qsTr("Free software under the GNU GPL, version 3 or later. Reading uses foliate-js (MIT). Fonts: Inter, Merriweather, Literata, EB Garamond, Atkinson Hyperlegible and OpenDyslexic, under the SIL Open Font License.")
+                text: qsTr("Free software under the GNU GPL, version 3 or later. Reading uses foliate-js (MIT). Fonts: Inter, Avid Serif (made from Merriweather by Eben Sorkin), Literata, EB Garamond, Atkinson Hyperlegible and OpenDyslexic, under the SIL Open Font License.")
                 font: Theme.fontUiSmall
                 color: Theme.textMuted
                 wrapMode: Text.Wrap

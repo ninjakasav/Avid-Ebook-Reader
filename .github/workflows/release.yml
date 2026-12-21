@@ -1,0 +1,113 @@
+# Pushing a tag v<version> (matching pyproject.toml) runs the checks, builds the Flatpak
+# bundle and publishes a GitHub release with it, its checksum and the CHANGELOG entry.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        run: |
+          git clone --quiet --no-checkout --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          git fetch --quiet --depth=1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+
+      - name: The tag matches the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          test "v$version" = "$GITHUB_REF_NAME" \
+            || { echo "::error::tag $GITHUB_REF_NAME but pyproject.toml says $version"; exit 1; }
+          grep -q "<release version=\"$version\"" packaging/io.github.ninjakasav.Avid.metainfo.xml \
+            || { echo "::error::no <release version=\"$version\"> in the AppStream file"; exit 1; }
+          grep -q "^## $version" CHANGELOG.md \
+            || { echo "::error::no '## $version' section in CHANGELOG.md"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # Flatpak's bubblewrap needs unprivileged user namespaces, which Ubuntu 24.04
+      # restricts by default.
+      - name: Install Flatpak tools
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends flatpak flatpak-builder appstream
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - name: Check the AppStream metadata
+        run: appstreamcli validate --no-net packaging/io.github.ninjakasav.Avid.metainfo.xml
+
+      - name: Build
+        run: |
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse \
+            --force-clean --repo=build/flatpak-repo --state-dir=build/flatpak-state \
+            build/flatpak packaging/flatpak/io.github.ninjakasav.Avid.yml
+
+      - name: Bundle
+        run: |
+          mkdir -p dist
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            build/flatpak-repo "dist/Avid-$VERSION.flatpak" io.github.ninjakasav.Avid
+          (cd dist && sha256sum "Avid-$VERSION.flatpak" > "Avid-$VERSION.flatpak.sha256")
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: [check, flatpak]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        run: |
+          git clone --quiet --no-checkout --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          git fetch --quiet --depth=1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: flatpak
+          path: dist/
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="## $version" '
+            index($0, v) == 1 { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          cat >> notes.md <<EOF
+
+          ## Install
+
+          \`\`\`bash
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user Avid-$version.flatpak
+          \`\`\`
+
+          The first install also fetches the KDE runtime and the PySide6 base from Flathub.
+          EOF
+          cat notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Avid ${GITHUB_REF_NAME#v}" --notes-file notes.md

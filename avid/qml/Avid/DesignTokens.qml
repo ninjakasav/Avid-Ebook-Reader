@@ -46,11 +46,11 @@ QtObject {
     readonly property font fontUiNote: Qt.font({ family: "Inter", pixelSize: 11, weight: Font.Medium })  // Multi-line annotation text
     readonly property real fontUiNoteLineHeight: 1.5
     readonly property font fontUiOverline: Qt.font({ family: "Inter", pixelSize: 11, weight: Font.DemiBold, letterSpacing: 1.2 })  // Uppercase section labels
-    readonly property font fontReadingBody: Qt.font({ family: "Merriweather", pixelSize: 17, weight: Font.Normal })  // Book text in every reading mode
+    readonly property font fontReadingBody: Qt.font({ family: "Avid Serif", pixelSize: 17, weight: Font.Normal })  // Book text in every reading mode
     readonly property real fontReadingBodyLineHeight: 1.62
-    readonly property font fontReadingChapterHeading: Qt.font({ family: "Merriweather", pixelSize: 22, weight: Font.Normal })  // Chapter openers
+    readonly property font fontReadingChapterHeading: Qt.font({ family: "Avid Serif", pixelSize: 22, weight: Font.Normal })  // Chapter openers
     readonly property font fontReadingRunningHead: Qt.font({ family: "Inter", pixelSize: 10, weight: Font.Normal, letterSpacing: 1.2 })  // Running heads above the text block
-    readonly property font fontCoverTitle: Qt.font({ family: "Merriweather", pixelSize: 15, weight: Font.Normal })  // Title on book covers
+    readonly property font fontCoverTitle: Qt.font({ family: "Avid Serif", pixelSize: 15, weight: Font.Normal })  // Title on book covers
     readonly property real fontCoverTitleLineHeight: 1.3
     readonly property font fontCoverAuthorSmall: Qt.font({ family: "Inter", pixelSize: 8, weight: Font.Normal, letterSpacing: 0.5 })  // Author line on the half-size cover
 
