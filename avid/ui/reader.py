@@ -18,8 +18,10 @@ from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from avid.core.db import Database
+from avid.core.kosync import Progress
 from avid.core.reading import ReadingStore
 from avid.ui.models import DictListModel
+from avid.ui.sync import XPOINTER_FORMATS, SyncController
 from avid.ui.web import AvidSchemeHandler, book_url
 
 log = logging.getLogger(__name__)
@@ -265,6 +267,10 @@ class ReaderBridge(QObject):
         self._reader._web_relocated(_load(payload))
 
     @Slot(str)
+    def resolved(self, payload: str) -> None:
+        self._reader._web_resolved(_load(payload))
+
+    @Slot(str)
     def searched(self, payload: str) -> None:
         self._reader._web_searched(_load(payload))
 
@@ -306,6 +312,7 @@ class ReaderController(QObject):
     )  # back, bookmark, bigger, smaller, resetSize, search, page, fullScreen
     closed = Signal(int)  # book id
     progressSaved = Signal(int)
+    remoteChanged = Signal()  # KOReader sync found this book elsewhere
 
     def __init__(self, db: Database, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -324,6 +331,9 @@ class ReaderController(QObject):
         self._bookmark_here = 0
         self._search_query = ""
         self._search_done = True
+        self.sync: SyncController | None = None  # set by AppController
+        self._remote: dict[str, Any] | None = None  # another device's place in this book
+        self._remote_token = 0
         self._save_timer = QTimer(self, singleShot=True, interval=SAVE_DELAY_MS)
         self._save_timer.timeout.connect(self._save)
         self._dirty = False
@@ -534,6 +544,7 @@ class ReaderController(QObject):
         self._search_done = True
         self._bookmark_here = 0
         self._dirty = False
+        self._remote = None
         if self.handler is not None:
             self.handler.allow_book(book_id, path)
         if not self._error:
@@ -552,7 +563,9 @@ class ReaderController(QObject):
             return
         self._save_timer.stop()
         self._save()
+        self._push(force=True)
         book_id = int(self._book["id"])
+        self._remote = None
         if self.handler is not None:
             self.handler.forget_book(book_id)
         self._book = None
@@ -780,6 +793,9 @@ class ReaderController(QObject):
         sections = data.get("sections") or []
         self._sections = [float(x) for x in sections if isinstance(x, (int, float)) and 0 < x < 1]
         self.changed.emit()
+        if self.sync is not None:
+            book_id = int(self._book["id"])
+            self.sync.pull(self._book["path"], lambda p: self._remote_progress(book_id, p))
 
     def _web_relocated(self, data: dict[str, Any]) -> None:
         if self._book is None:
@@ -795,6 +811,7 @@ class ReaderController(QObject):
             "start": str(data.get("start") or ""),
             "atStart": bool(data.get("atStart")),
             "atEnd": bool(data.get("atEnd")),
+            "xpointer": str(data.get("xpointer") or ""),
         }
         self._bookmark_here = int(data.get("bookmark") or 0)
         href = self._location["chapterHref"]
@@ -839,3 +856,77 @@ class ReaderController(QObject):
         self._book["fraction"] = self._get_fraction()
         self._dirty = False
         self.progressSaved.emit(int(self._book["id"]))
+        self._push()
+
+    # -- KOReader sync ---------------------------------------------------------------------
+
+    def _push(self, force: bool = False) -> None:
+        if self.sync is None or self._book is None or self._error:
+            return
+        if self._book["format"] not in XPOINTER_FORMATS:
+            return  # KOReader couldn't place it; these sync by percentage, pull only
+        self.sync.push(
+            self._book["path"], self._loc("xpointer", ""), self._get_fraction(), force=force
+        )
+
+    def save_now(self) -> None:
+        """Save and push the open book's place (Avid is quitting)."""
+        if self._book is not None:
+            self._save_timer.stop()
+            self._save()
+            self._push(force=True)
+
+    def _remote_progress(self, book_id: int, progress: Progress) -> None:
+        if self._book is None or int(self._book["id"]) != book_id:
+            return
+        pages = int(self._loc("pages", 0))
+        near = 1.5 / pages if pages else 0.005
+        if abs(progress.percentage - self._get_fraction()) < near:
+            return
+        self._remote_token += 1
+        self._remote = {
+            "device": progress.device or "another device",
+            "fraction": progress.percentage,
+            "target": "",
+            "token": self._remote_token,
+        }
+        if self._book["format"] in XPOINTER_FORMATS and progress.progress.startswith("/body/"):
+            self.bridge.send(
+                "resolveXPointer", {"xpointer": progress.progress, "id": self._remote_token}
+            )
+        self.remoteChanged.emit()
+
+    def _web_resolved(self, data: dict[str, Any]) -> None:
+        if self._remote is None or data.get("id") != self._remote["token"]:
+            return
+        self._remote["target"] = str(data.get("cfi") or "")
+
+    def _get_has_remote(self) -> bool:
+        return self._remote is not None
+
+    def _get_remote_device(self) -> str:
+        return self._remote["device"] if self._remote else ""
+
+    def _get_remote_percent(self) -> int:
+        return round(self._remote["fraction"] * 100) if self._remote else 0
+
+    hasRemote: bool = Property(bool, _get_has_remote, notify=remoteChanged)  # type: ignore
+    remoteDevice: str = Property(str, _get_remote_device, notify=remoteChanged)  # type: ignore
+    remotePercent: int = Property(int, _get_remote_percent, notify=remoteChanged)  # type: ignore
+
+    @Slot()
+    def goToRemote(self) -> None:
+        if self._remote is None:
+            return
+        target, fraction = self._remote["target"], self._remote["fraction"]
+        self._remote = None
+        self.remoteChanged.emit()
+        if target:
+            self.bridge.send("goTo", {"target": target})
+        else:
+            self.bridge.send("goToFraction", {"fraction": fraction})
+
+    @Slot()
+    def dismissRemote(self) -> None:
+        self._remote = None
+        self.remoteChanged.emit()

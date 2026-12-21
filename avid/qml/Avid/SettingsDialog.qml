@@ -4,12 +4,13 @@ import QtQuick
 import QtQuick.Layouts
 
 // Settings (not in the design; built from its dialog, switch and select parts): the
-// window frame, each library's watching and format, where downloads go, and the
-// licenses of what Avid bundles.
+// window frame, each library's watching and format, where downloads go, KOReader
+// sync, and the licenses of what Avid bundles.
 Dialog {
     id: dialog
 
     readonly property var app: Backend.app
+    readonly property var sync: Backend.app.sync
     required property bool useSystemTitleBar
 
     signal systemTitleBarToggled(bool on)
@@ -176,6 +177,143 @@ Dialog {
                     valueRole: "value"
                     currentIndex: count > 0 ? Math.max(0, indexOfValue(dialog.app.downloads.libraryId)) : -1
                     onActivated: dialog.app.downloads.setLibrary(currentValue)
+                }
+            }
+
+            SectionLabel {
+                text: qsTr("KOREADER SYNC")
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                text: dialog.sync.signedIn
+                      ? qsTr("Signed in as %1 at %2.").arg(dialog.sync.username).arg(dialog.sync.server.replace(/^https?:\/\//, ""))
+                      : qsTr("Share your reading position with KOReader through a KOReader sync server. Positions match when both devices have the same EPUB file.")
+                font: Theme.fontUiSmall
+                color: Theme.textSecondary
+                wrapMode: Text.Wrap
+                renderType: Text.NativeRendering
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                visible: !dialog.sync.signedIn
+                columns: 2
+                columnSpacing: Theme.space3
+                rowSpacing: Theme.space2
+
+                TextField {
+                    id: syncServer
+
+                    objectName: "syncServerField"
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Sync server")
+                    text: dialog.sync.server
+                    inputMethodHints: Qt.ImhUrlCharactersOnly
+                }
+
+                TextField {
+                    id: syncUser
+
+                    objectName: "syncUserField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("User name")
+                    text: dialog.sync.username
+                }
+
+                TextField {
+                    id: syncPassword
+
+                    objectName: "syncPasswordField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Password")
+                    echoMode: TextInput.Password
+                    passwordCharacter: "•"
+                    onAccepted: dialog.sync.signIn(syncServer.text, syncUser.text, text)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                spacing: Theme.space2
+
+                Button {
+                    objectName: "syncSignIn"
+                    visible: !dialog.sync.signedIn
+                    enabled: !dialog.sync.busy
+                    kind: "secondary"
+                    text: qsTr("Sign in")
+                    onClicked: dialog.sync.signIn(syncServer.text, syncUser.text, syncPassword.text)
+                }
+
+                Button {
+                    objectName: "syncRegister"
+                    visible: !dialog.sync.signedIn
+                    enabled: !dialog.sync.busy
+                    kind: "ghost"
+                    text: qsTr("Register")
+                    onClicked: dialog.sync.register(syncServer.text, syncUser.text, syncPassword.text)
+                }
+
+                Button {
+                    objectName: "syncSignOut"
+                    visible: dialog.sync.signedIn
+                    kind: "secondary"
+                    text: qsTr("Sign out")
+                    onClicked: {
+                        syncPassword.text = ""
+                        dialog.sync.signOut()
+                    }
+                }
+
+                Text {
+                    objectName: "syncStatus"
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Theme.space2
+                    text: dialog.sync.status
+                    font: Theme.fontUiSmall
+                    color: dialog.sync.statusIsError ? Theme.statusError : Theme.textMuted
+                    wrapMode: Text.Wrap
+                    renderType: Text.NativeRendering
+                }
+            }
+
+            OptionSwitch {
+                objectName: "syncAutoSwitch"
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                visible: dialog.sync.signedIn
+                checked: dialog.sync.auto
+                text: qsTr("Sync automatically")
+                note: qsTr("Send your place as you read, and offer another device's place when you open a book.")
+                onToggled: dialog.sync.setAuto(checked)
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.space3
+                visible: dialog.sync.signedIn
+                spacing: Theme.space3
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("This device's name, as KOReader shows it.")
+                    font: Theme.fontUiSmall
+                    color: Theme.textSecondary
+                    wrapMode: Text.Wrap
+                    renderType: Text.NativeRendering
+                }
+
+                TextField {
+                    objectName: "syncDeviceField"
+                    Layout.preferredWidth: 200
+                    placeholderText: qsTr("Device name")
+                    text: dialog.sync.deviceName
+                    onEditingFinished: dialog.sync.setDeviceName(text)
                 }
             }
 

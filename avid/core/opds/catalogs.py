@@ -28,10 +28,11 @@ class Secrets:
         self._memory: dict[str, str] | None = {} if memory else None
 
     @staticmethod
-    def _key(catalog_id: int) -> str:
-        return f"catalog:{catalog_id}"
+    def _key(catalog_id: int | str) -> str:
+        """A catalog's id, or a name for other secrets (``"kosync"``)."""
+        return catalog_id if isinstance(catalog_id, str) else f"catalog:{catalog_id}"
 
-    def get(self, catalog_id: int) -> str:
+    def get(self, catalog_id: int | str) -> str:
         if self._memory is not None:
             return self._memory.get(self._key(catalog_id), "")
         import keyring
@@ -42,7 +43,7 @@ class Secrets:
         except KeyringError:
             return ""
 
-    def set(self, catalog_id: int, password: str) -> None:
+    def set(self, catalog_id: int | str, password: str) -> None:
         if self._memory is not None:
             self._memory[self._key(catalog_id)] = password
             return
@@ -54,7 +55,7 @@ class Secrets:
         except KeyringError as exc:
             raise CatalogError(f"the system keyring refused the password: {exc}") from exc
 
-    def delete(self, catalog_id: int) -> None:
+    def delete(self, catalog_id: int | str) -> None:
         if self._memory is not None:
             self._memory.pop(self._key(catalog_id), None)
             return

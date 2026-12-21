@@ -42,6 +42,7 @@ from avid.ui.models import (
     ShelfListModel,
 )
 from avid.ui.reader import ReaderController
+from avid.ui.sync import SyncController
 
 PALETTE_SIZE = 17
 WATCH_DEBOUNCE_MS = 2000
@@ -141,6 +142,7 @@ class AppController(QObject):
         watch: bool = True,
         secrets: Secrets | None = None,
         opds_transport: httpx.BaseTransport | None = None,
+        sync_transport: httpx.BaseTransport | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -156,9 +158,12 @@ class AppController(QObject):
         self._reader = ReaderController(db, self)
         self._reader.closed.connect(self._reader_closed)
         self._reader.changed.connect(self._reader_changed)
+        secrets = secrets or Secrets(memory=True)
         self._catalogs = CatalogController(
-            db, self.jobs, secrets or Secrets(memory=True), transport=opds_transport, parent=self
+            db, self.jobs, secrets, transport=opds_transport, parent=self
         )
+        self._sync = SyncController(db, self.jobs, secrets, transport=sync_transport, parent=self)
+        self._reader.sync = self._sync
         self._catalogs.changed.connect(self.currentChanged)
         self._downloads = DownloadController(
             db, self.scanner, self.jobs, self._catalogs.client, parent=self
@@ -220,6 +225,9 @@ class AppController(QObject):
     def _get_reader(self) -> ReaderController:
         return self._reader
 
+    def _get_sync(self) -> SyncController:
+        return self._sync
+
     def _get_catalogs(self) -> CatalogController:
         return self._catalogs
 
@@ -278,6 +286,7 @@ class AppController(QObject):
     bookRows: BookRowsModel = Property(QObject, _get_rows, constant=True)  # type: ignore
     reader: ReaderController = Property(QObject, _get_reader, constant=True)  # type: ignore
     catalogs: CatalogController = Property(QObject, _get_catalogs, constant=True)  # type: ignore
+    sync: SyncController = Property(QObject, _get_sync, constant=True)  # type: ignore
     downloads: DownloadController = Property(QObject, _get_downloads, constant=True)  # type: ignore
     version: str = Property(str, _get_version, constant=True)  # type: ignore
     currentLibraryId: int = Property(int, _get_library_id, notify=currentChanged)  # type: ignore
@@ -629,6 +638,7 @@ class AppController(QObject):
 
     @Slot()
     def shutdown(self) -> None:
+        self._reader.save_now()  # before the job pool stops, so the last push goes out
         for _future, cancel in self._scans.values():
             cancel.set()
         if self._watcher is not None:
