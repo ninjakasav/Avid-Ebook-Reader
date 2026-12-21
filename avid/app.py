@@ -140,5 +140,6 @@ def main(argv: list[str] | None = None) -> int:
     if not engine.rootObjects():
         return 1
     controller.rescanAll()  # catch up with changes made while Avid was closed
+    controller.downloads.start()  # resume what was queued or running at the last quit
     app.aboutToQuit.connect(controller.shutdown)
     return app.exec()

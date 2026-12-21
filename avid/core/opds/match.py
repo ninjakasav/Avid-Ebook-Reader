@@ -57,10 +57,19 @@ def title_key(title: str, authors: list[str]) -> str:
 class LibraryIndex:
     identifiers: dict[str, int] = field(default_factory=dict)  # → book id
     titles: dict[str, int] = field(default_factory=dict)
+    entries: dict[str, int] = field(default_factory=dict)  # downloaded entry id → book id
 
     @classmethod
-    def build(cls, db: Database) -> LibraryIndex:
+    def build(cls, db: Database, catalog_id: int | None = None) -> LibraryIndex:
         index = cls()
+        if catalog_id is not None:
+            for row in db.query(
+                "SELECT d.entry_id, b.id FROM downloads d JOIN books b"
+                " ON b.library_id = d.library_id AND b.rel_path = d.dest_rel_path"
+                " WHERE d.catalog_id = ? AND d.state = 'done' AND b.missing = 0",
+                (catalog_id,),
+            ):
+                index.entries[row["entry_id"]] = row["id"]
         rows = db.query(
             "SELECT b.id, b.title, b.authors, b.identifier FROM books b "
             "JOIN libraries l ON l.id = b.library_id WHERE b.missing = 0 ORDER BY b.id"
@@ -73,6 +82,8 @@ class LibraryIndex:
         return index
 
     def find(self, pub: Publication) -> int | None:
+        if pub.id in self.entries:
+            return self.entries[pub.id]
         for identifier in pub.identifiers:
             book_id = self.identifiers.get(norm_identifier(identifier))
             if book_id is not None:

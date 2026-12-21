@@ -1,7 +1,8 @@
 import QtQuick
 
 // Design component "Catalog book" (frames 11–13): the cover, the title, and what can
-// be done with the book: Download, In library, or Purchase only.
+// be done with the book: Download, In library, or Purchase only. While it downloads
+// the card shows the download instead: queued, its progress, or why it failed.
 Item {
     id: root
 
@@ -10,10 +11,15 @@ Item {
     property string coverSource: ""
     property int paletteIndex: 0
     property string action: "download"   // download | inLibrary | purchase | unavailable
-    property string formatText: ""   // "EPUB · 500 KB", for the downloads queue
+    property string formatText: ""   // "EPUB · 500 KB": the button's tooltip
+    property string downloadState: ""   // "" | queued | active | failed
+    property real downloadFraction: 0
+    readonly property bool downloading: action === "download" && downloadState !== ""
 
     signal downloadClicked
     signal purchaseClicked
+    signal cancelClicked
+    signal retryClicked
 
     implicitWidth: 168
     implicitHeight: 318
@@ -47,18 +53,103 @@ Item {
         renderType: Text.NativeRendering
     }
 
-    // Downloading into a library comes with the downloads queue (M4); until then
-    // the button shows the format it would fetch but can't be pressed.
     Button {
         objectName: "downloadButton"
         y: 292
-        visible: root.action === "download"
-        enabled: false
+        visible: root.action === "download" && !root.downloading
         kind: "secondary"
         size: "small"
         iconName: "download"
         text: qsTr("Download")
         onClicked: root.downloadClicked()
+    }
+
+    // Downloading · 62%
+    Item {
+        objectName: "downloadProgress"
+        y: 292
+        width: parent.width
+        height: 26
+        visible: root.downloading && root.downloadState === "active"
+
+        ProgressLine {
+            y: 2
+            width: parent.width
+            value: root.downloadFraction
+        }
+
+        Text {
+            y: 12
+            text: root.downloadFraction > 0
+                  ? qsTr("Downloading · %1%").arg(Math.floor(root.downloadFraction * 100))
+                  : qsTr("Downloading…")
+            font: Theme.fontUiCaption
+            color: Theme.textSecondary
+            renderType: Text.NativeRendering
+        }
+    }
+
+    // Queued ×, or ⚠ Download failed · Retry
+    Item {
+        objectName: "downloadStatus"
+        y: 292
+        width: parent.width
+        height: 26
+        visible: root.downloading && root.downloadState !== "active"
+
+        Row {
+            x: Theme.space1
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.downloadState === "failed"
+                name: "warning"
+                color: Theme.statusError
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.downloadState === "failed" ? qsTr("Download failed") : qsTr("Queued")
+                font: Theme.fontUiCaption
+                color: root.downloadState === "failed" ? Theme.textSecondary : Theme.textMuted
+                renderType: Text.NativeRendering
+            }
+        }
+
+        IconButton {
+            objectName: "cancelDownload"
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.downloadState === "queued"
+            size: 24
+            iconName: "close"
+            toolTip: qsTr("Cancel")
+            onClicked: root.cancelClicked()
+        }
+
+        Text {
+            objectName: "retryDownload"
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space3
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.downloadState === "failed"
+            text: qsTr("Retry")
+            font: Theme.fontUiCaption
+            color: retryMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+            renderType: Text.NativeRendering
+
+            MouseArea {
+                id: retryMouse
+
+                anchors.fill: parent
+                anchors.margins: -6
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.retryClicked()
+            }
+        }
     }
 
     Row {

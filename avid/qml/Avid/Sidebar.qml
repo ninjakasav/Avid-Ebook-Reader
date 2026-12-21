@@ -13,7 +13,6 @@ Rectangle {
     signal collapseRequested
     signal addLibraryRequested
     signal addCatalogRequested
-    signal downloadsRequested
     signal removeLibraryRequested(int libraryId, string name)
     signal signInRequested(int catalogId)
 
@@ -348,12 +347,40 @@ Rectangle {
             }
         }
 
+        // The popover opens above the footer, lined up with the sidebar's content.
+        Item {
+            id: popoverAnchor
+
+            x: Theme.space4
+            width: 1
+            height: parent.height
+        }
+
         IconButton {
+            id: downloadsButton
+
+            objectName: "downloadsButton"
             x: 240
             anchors.verticalCenter: parent.verticalCenter
             iconName: "download"
             toolTip: qsTr("Downloads")
-            onClicked: root.downloadsRequested()
+            onClicked: downloadsPopover.toggleAt(popoverAnchor, "left", true)
+
+            // Something is queued, running or failed.
+            Rectangle {
+                objectName: "downloadsBadge"
+                x: parent.width - 10
+                y: 3
+                width: 7
+                height: 7
+                radius: 3.5
+                visible: root.app.downloads.busy
+                color: Theme.accent
+            }
+        }
+
+        DownloadsPopover {
+            id: downloadsPopover
         }
     }
 }

@@ -13,8 +13,9 @@ import ipaddress
 import logging
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -87,6 +88,27 @@ class _SameOriginBasic(httpx.Auth):
             yield from self._basic.auth_flow(request)
         else:
             yield request
+
+
+class DownloadCancelled(Exception):
+    pass
+
+
+@dataclass
+class Downloaded:
+    url: str
+    content_type: str
+    size: int
+    resumed: bool
+
+
+def _range_start(headers: httpx.Headers) -> int | None:
+    """The first byte of a 206 answer: `Content-Range: bytes 1000-1999/2000`."""
+    value = headers.get("content-range", "")
+    try:
+        return int(value.split()[1].split("-")[0])
+    except (IndexError, ValueError):
+        return None
 
 
 @dataclass
@@ -264,6 +286,64 @@ class OpdsClient:
                 raise OpdsError("format", f"the search description is broken: {exc}") from exc
             self._templates[link.href] = template
         return urljoin(link.href, expand_template(template, terms.strip())) if template else ""
+
+    def download(
+        self,
+        url: str,
+        part: Path,
+        *,
+        limit: int,
+        progress: Callable[[int, int | None], None] | None = None,
+        cancel: threading.Event | None = None,
+    ) -> Downloaded:
+        """Stream `url` into `part`, resuming from its current size with a Range request
+        when the server allows it. Raises OpdsError, or DownloadCancelled."""
+        offset = part.stat().st_size if part.exists() else 0
+        headers = {"Accept": "*/*"}
+        if offset:
+            headers["Range"] = f"bytes={offset}-"
+        log.info("download %s from byte %d", loggable(url), offset)
+        try:
+            with self._http.stream("GET", url, headers=headers) as response:
+                status = response.status_code
+                if status in (401, 403) and origin(url) == origin(self.url):
+                    raise OpdsError("auth", "the server asks for a username and password", status)
+                if status == 416 and offset:
+                    part.unlink(missing_ok=True)  # the partial file is no use; start over
+                    raise OpdsError("http", "the server couldn't resume; try again", status)
+                if status >= 400:
+                    raise OpdsError("http", f"server returned {status}", status)
+                resumed = status == 206 and _range_start(response.headers) == offset
+                if not resumed:
+                    offset = 0
+                length = int(response.headers.get("content-length") or 0) or None
+                total = offset + length if length is not None else None
+                if total is not None and total > limit:
+                    raise OpdsError("format", f"the file is larger than {limit // 2**20:,} MB")
+                done = offset
+                with part.open("ab" if resumed else "wb") as out:
+                    for chunk in response.iter_bytes(64 * 1024):
+                        if cancel is not None and cancel.is_set():
+                            raise DownloadCancelled
+                        done += len(chunk)
+                        if done > limit:
+                            raise OpdsError(
+                                "format", f"the file is larger than {limit // 2**20:,} MB"
+                            )
+                        out.write(chunk)
+                        if progress is not None:
+                            progress(done, total)
+                if total is not None and done < total:
+                    raise OpdsError("network", "the connection closed before the end")
+                return Downloaded(
+                    str(response.url), response.headers.get("content-type", ""), done, resumed
+                )
+        except httpx.TimeoutException as exc:
+            raise OpdsError("network", "the server took too long to answer") from exc
+        except httpx.TooManyRedirects as exc:
+            raise OpdsError("network", "too many redirects") from exc
+        except httpx.HTTPError as exc:
+            raise OpdsError("network", _network_message(exc)) from exc
 
     def image(self, url: str) -> bytes:
         response = self._get(url, "image/*", MAX_IMAGE_BYTES)

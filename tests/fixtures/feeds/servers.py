@@ -6,13 +6,14 @@ localhost for trying Avid by hand:
     .venv/bin/python -m tests.fixtures.feeds.servers
 
 Calibre and Komga want HTTP Basic sign-in as `reader` / `fixture-password`.
-Covers are generated images; downloads are tiny placeholder files.
+Covers are generated images; downloads are small generated EPUB and CBZ files.
 """
 
 from __future__ import annotations
 
 import base64
 import io
+import re
 import threading
 import zlib
 from dataclasses import dataclass, field
@@ -143,8 +144,40 @@ def _image(seed: str) -> bytes:
     return buffer.getvalue()
 
 
+KOMGA_EPUBS = {"0K2C", "0K3D"}
+_BOOKS: dict[str, tuple[str, bytes]] = {}
+
+
+def book_bytes(path: str) -> tuple[str, bytes]:
+    """A real, small book for a download link: EPUB, CBZ or a MOBI header."""
+    if path in _BOOKS:
+        return _BOOKS[path]
+    import tempfile
+
+    from tests.core import books
+
+    plain = urlsplit(path).path
+    name = Path(plain).name
+    stem = re.sub(r"[_-]+", " ", name.split(".")[0]).strip().title() or "Book"
+    is_komga_epub = any(k in plain for k in KOMGA_EPUBS)
+    with tempfile.TemporaryDirectory() as tmp:
+        if "epub" in plain or "kepub" in plain or is_komga_epub:
+            out = books.make_epub(
+                Path(tmp) / "b.epub", stem, ("Fixture Author",), identifier=f"urn:fixture:{plain}"
+            )
+            result = ("application/epub+zip", out.read_bytes())
+        elif "cbz" in plain or plain.endswith("/file"):
+            out = books.make_cbz(Path(tmp) / "b.cbz")
+            result = ("application/vnd.comicbook+zip", out.read_bytes())
+        else:  # MOBI/AZW3: a PalmDB header is enough to pass the download check
+            header = b"Fixture".ljust(60, b"\0") + b"BOOKMOBI" + b"\0" * 4028
+            result = ("application/x-mobipocket-ebook", header)
+    _BOOKS[path] = result
+    return result
+
+
 def respond(
-    server: Server, path: str, authorization: str = ""
+    server: Server, path: str, authorization: str = "", range_header: str = ""
 ) -> tuple[int, dict[str, str], bytes]:
     """(status, headers, body) for `path` (with its query) on `server`."""
     if server.auth:
@@ -160,11 +193,13 @@ def respond(
     if any(h in path for h in IMAGE_HINTS) and not plain.endswith(DOWNLOAD_EXTS):
         return 200, {"Content-Type": "image/jpeg"}, _image(path)
     if plain.endswith(DOWNLOAD_EXTS) or "/get/" in plain or "/download/" in plain:
-        return (
-            200,
-            {"Content-Type": "application/octet-stream"},
-            b"placeholder book " + path.encode(),
-        )
+        kind, body = book_bytes(path)
+        match = re.fullmatch(r"bytes=(\d+)-", range_header.strip())
+        if match and int(match.group(1)) < len(body):
+            start = int(match.group(1))
+            ranged = f"bytes {start}-{len(body) - 1}/{len(body)}"
+            return 206, {"Content-Type": kind, "Content-Range": ranged}, body[start:]
+        return 200, {"Content-Type": kind}, body
     return 404, {"Content-Type": "text/plain"}, b"not found"
 
 
@@ -179,7 +214,10 @@ def transport(*, log: list[httpx.Request] | None = None) -> httpx.MockTransport:
         if server is None:
             raise httpx.ConnectError("Name or service not known", request=request)
         status, headers, body = respond(
-            server, request.url.raw_path.decode(), request.headers.get("authorization", "")
+            server,
+            request.url.raw_path.decode(),
+            request.headers.get("authorization", ""),
+            request.headers.get("range", ""),
         )
         if request.headers.get("if-none-match") and request.headers.get(
             "if-none-match"
@@ -200,7 +238,10 @@ def serve() -> None:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 status, headers, body = respond(
-                    server, self.path, self.headers.get("Authorization", "")
+                    server,
+                    self.path,
+                    self.headers.get("Authorization", ""),
+                    self.headers.get("Range", ""),
                 )
                 body = _rewrite(body, server)
                 self.send_response(status)
