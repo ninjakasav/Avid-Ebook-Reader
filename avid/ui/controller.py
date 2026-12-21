@@ -42,6 +42,7 @@ from avid.ui.models import (
     LibraryListModel,
     ShelfListModel,
 )
+from avid.ui.notesync import NoteSyncController
 from avid.ui.reader import ReaderController
 from avid.ui.sync import SyncController
 
@@ -144,6 +145,7 @@ class AppController(QObject):
         secrets: Secrets | None = None,
         opds_transport: httpx.BaseTransport | None = None,
         sync_transport: httpx.BaseTransport | None = None,
+        notes_transport: httpx.BaseTransport | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -168,6 +170,10 @@ class AppController(QObject):
         )
         self._sync = SyncController(db, self.jobs, secrets, transport=sync_transport, parent=self)
         self._reader.sync = self._sync
+        self._notesync = NoteSyncController(
+            db, self.jobs, secrets, transport=notes_transport, parent=self
+        )
+        self._reader.notes.attach(self._notesync)
         self._catalogs.changed.connect(self.currentChanged)
         self._downloads = DownloadController(
             db, self.scanner, self.jobs, self._catalogs.client, parent=self
@@ -239,6 +245,9 @@ class AppController(QObject):
     def _get_sync(self) -> SyncController:
         return self._sync
 
+    def _get_notesync(self) -> NoteSyncController:
+        return self._notesync
+
     def _get_catalogs(self) -> CatalogController:
         return self._catalogs
 
@@ -298,6 +307,7 @@ class AppController(QObject):
     reader: ReaderController = Property(QObject, _get_reader, constant=True)  # type: ignore
     catalogs: CatalogController = Property(QObject, _get_catalogs, constant=True)  # type: ignore
     sync: SyncController = Property(QObject, _get_sync, constant=True)  # type: ignore
+    noteSync: NoteSyncController = Property(QObject, _get_notesync, constant=True)  # type: ignore
     appearance: AppearanceController = Property(QObject, _get_appearance, constant=True)  # type: ignore
     downloads: DownloadController = Property(QObject, _get_downloads, constant=True)  # type: ignore
     version: str = Property(str, _get_version, constant=True)  # type: ignore

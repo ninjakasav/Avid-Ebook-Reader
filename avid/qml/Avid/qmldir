@@ -52,3 +52,5 @@ ProgressLine 1.0 ProgressLine.qml
 CatalogView 1.0 CatalogView.qml
 AddCatalogDialog 1.0 AddCatalogDialog.qml
 SignInDialog 1.0 SignInDialog.qml
+SelectionMenu 1.0 SelectionMenu.qml
+NotesSidebar 1.0 NotesSidebar.qml

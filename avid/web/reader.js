@@ -2,9 +2,11 @@
 //
 // Python drives the page through the web channel object `bridge` (ReaderBridge in
 // avid/ui/reader.py): it emits `command(name, json)` and the page answers through the
-// bridge's slots: ready, opened, relocated, searched, resolved, failed, key, openExternal.
+// bridge's slots: ready, opened, relocated, searched, resolved, failed, key, openExternal,
+// selected, annotationClicked.
 
 import './foliate-js/view.js'
+import { Overlayer } from './foliate-js/overlayer.js'
 import * as CFI from './foliate-js/epubcfi.js'
 import * as XPointer from './xpointer.js'
 
@@ -31,6 +33,7 @@ const state = {
     font: { family: 'book', size: 16.5, lineHeight: 1.62, override: false, width: 720 },
     title: '',
     bookmarks: [],
+    annotations: new Map(),  // cfi → { cfi, color }
     location: null,
     searching: null,
     opening: Promise.resolve(),
@@ -190,6 +193,8 @@ const applyTheme = theme => {
     document.body.classList.toggle('dark', !!theme.dark)
     applyStyles()
     styleMarginals()
+    styleHighlights()
+    drawAll()
 }
 
 const applyLayout = () => {
@@ -274,6 +279,88 @@ const fillMarginals = () => {
         el.textContent = loc.pages && n <= loc.pages ? String(n) : ''
     })
     styleMarginals()
+}
+
+// -- highlights --------------------------------------------------------------------------
+
+// The four highlight colours, a light and a dark shade: multiplied into light paper,
+// laid over dark paper.
+const HIGHLIGHTS = {
+    yellow: ['#E8C34A', '#C9A53A'],
+    green:  ['#7FBF6A', '#5E9A4E'],
+    blue:   ['#6FA8DC', '#4F86BC'],
+    pink:   ['#E08AB0', '#B8668C'],
+}
+const highlightColor = color => (HIGHLIGHTS[color] ?? HIGHLIGHTS.yellow)[state.theme?.dark ? 1 : 0]
+
+const styleHighlights = () => {
+    const view = state.view
+    if (!view) return
+    const dark = !!state.theme?.dark
+    view.style.setProperty('--overlayer-highlight-opacity', dark ? '.45' : '.5')
+    view.style.setProperty('--overlayer-highlight-blend-mode', dark ? 'normal' : 'multiply')
+}
+
+const drawAll = () => {
+    const view = state.view
+    if (!view?.renderer) return
+    for (const a of state.annotations.values())
+        view.addAnnotation({ value: a.cfi, color: a.color }).catch(() => {})
+}
+
+const setAnnotations = items => {
+    const next = new Map()
+    for (const item of items ?? []) if (item?.cfi) next.set(item.cfi, { cfi: item.cfi, color: item.color })
+    const view = state.view
+    if (view?.renderer) {
+        for (const [cfi] of state.annotations)
+            if (!next.has(cfi)) view.deleteAnnotation({ value: cfi }).catch(() => {})
+        for (const [cfi, a] of next) {
+            const old = state.annotations.get(cfi)
+            if (!old || old.color !== a.color)
+                view.addAnnotation({ value: cfi, color: a.color }).catch(() => {})
+        }
+    }
+    state.annotations = next
+}
+
+// Where a range in a section's document is on this page, in the page's CSS pixels.
+const pageRect = (doc, range) => {
+    const r = range.getBoundingClientRect()
+    const frame = doc.defaultView?.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 }
+    return { x: r.left + frame.left, y: r.top + frame.top, width: r.width, height: r.height }
+}
+
+const visible = rect => rect.width > 0 && rect.height > 0
+    && rect.x + rect.width > 0 && rect.x < window.innerWidth
+    && rect.y + rect.height > 0 && rect.y < window.innerHeight
+
+let selectionToken = 0
+const reportSelection = (doc, index) => {
+    const token = ++selectionToken
+    // After the browser has settled the selection (a double click selects on mouseup).
+    setTimeout(() => {
+        if (token !== selectionToken) return
+        const selection = doc.getSelection()
+        const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+        const text = range ? selection.toString().replace(/\s+/g, ' ').trim() : ''
+        if (!range || range.collapsed || !text || state.view?.isFixedLayout) {
+            send('selected', {})
+            return
+        }
+        let cfi = '', xpointer = ''
+        try { cfi = state.view.getCFI(index, range) } catch { /* no CFI: can't keep it */ }
+        try { xpointer = XPointer.fromRange(doc, index, range) } catch { /* fine without */ }
+        const rect = pageRect(doc, range)
+        if (!cfi || !visible(rect)) { send('selected', {}); return }
+        send('selected', { cfi, xpointer, text: text.slice(0, 4000), ...rect })
+    }, 10)
+}
+
+const clearSelection = () => {
+    for (const { doc } of state.view?.renderer?.getContents?.() ?? [])
+        doc?.getSelection()?.removeAllRanges()
+    selectionToken++
 }
 
 // -- navigation and progress -----------------------------------------------------------
@@ -363,6 +450,8 @@ const onRelocate = ({ detail }) => {
     document.body.classList.toggle('at-start', !!r.atStart)
     document.body.classList.toggle('at-end', !!r.atEnd)
     fillMarginals()
+    selectionToken++
+    send('selected', {})
     send('relocated', {
         ...state.location,
         bookmark: bookmarkOnPage(detail.cfi),
@@ -400,6 +489,7 @@ const onKey = event => {
     }
     const forwarded = key === 'Escape' || key === 'F11'
         || (mod && ['b', 'B', '=', '+', '-', '_', '0', 'f', 'F', 'g', 'G'].includes(key))
+        || (mod && shiftKey && (key === 'n' || key === 'N'))
     if (forwarded) {
         event.preventDefault()
         event.stopPropagation()
@@ -419,17 +509,32 @@ const open = args => {
 const openBook = async ({ url, position, fraction, title }) => {
     $('message').hidden = true
     state.title = title ?? ''
+    state.annotations = new Map()  // the new book's come right after
     state.view?.close?.()
     state.view?.remove()
     const view = document.createElement('foliate-view')
     state.view = view
     $('book').replaceChildren(view)
     view.addEventListener('relocate', onRelocate)
-    view.addEventListener('load', ({ detail: { doc } }) => {
+    view.addEventListener('load', ({ detail: { doc, index } }) => {
         watchKeys(doc)
         markMonospace(doc)
         doc.addEventListener('wheel', onWheel, { passive: false })
+        doc.addEventListener('pointerup', () => reportSelection(doc, index))
+        doc.addEventListener('keyup', e => { if (e.shiftKey || e.key === 'Shift') reportSelection(doc, index) })
+        doc.addEventListener('pointerdown', () => { selectionToken++; send('selected', {}) })
     })
+    view.addEventListener('draw-annotation', ({ detail: { draw, annotation } }) =>
+        draw(Overlayer.highlight, { color: highlightColor(annotation.color) }))
+    view.addEventListener('create-overlay', () => drawAll())
+    view.addEventListener('show-annotation', ({ detail: { value, range } }) => {
+        const doc = range?.startContainer?.ownerDocument
+        if (!doc || !state.annotations.has(value)) return
+        selectionToken++  // the click's own pointerup must not clear what this opens
+        doc.getSelection()?.removeAllRanges()
+        send('annotationClicked', { cfi: value, ...pageRect(doc, range) })
+    })
+    styleHighlights()
     view.addEventListener('external-link', e => {
         e.preventDefault()
         send('openExternal', String(e.detail.href ?? e.detail.a?.href ?? ''))
@@ -540,6 +645,8 @@ const commands = {
         if (state.font.width !== width) applyLayout()
         else applyStyles()
     },
+    annotations: ({ items }) => setAnnotations(items),
+    clearSelection: () => clearSelection(),
     bookmarks: ({ items }) => {
         state.bookmarks = items ?? []
         if (state.view?.lastLocation) onRelocate({ detail: state.view.lastLocation })

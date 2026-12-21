@@ -9,8 +9,10 @@ Item {
     id: root
 
     readonly property var reader: Backend.app.reader
+    readonly property var notes: reader.notesController
     readonly property bool popoverOpen: bookmarksPopover.opened || appearancePopover.opened
         || searchPopover.opened || fontsPopover.opened || tocPopover.opened
+    readonly property int notesWidth: notes.open ? Math.min(360, Math.max(280, width * 0.3)) : 0
 
     signal fullScreenRequested
 
@@ -24,7 +26,13 @@ Item {
     function act(action: string) {
         switch (action) {
         case "back":
-            root.reader.close()
+            if ((root.notes.menu.kind ?? "").length > 0)
+                root.notes.dismissMenu()
+            else
+                root.reader.close()
+            break
+        case "notes":
+            root.notes.toggleOpen()
             break
         case "bookmark":
             root.reader.toggleBookmark()
@@ -81,13 +89,14 @@ Item {
         onAppearanceClicked: appearancePopover.toggleAt(toolbar.appearanceButton, "right", false)
         onSearchClicked: searchPopover.toggleAt(toolbar.searchButton, "right", false)
         onFontsClicked: fontsPopover.toggleAt(toolbar.fontsButton, "right", false)
+        onNotesClicked: root.notes.toggleOpen()
     }
 
     Item {
         id: stage
 
         y: toolbar.height
-        width: parent.width
+        width: parent.width - root.notesWidth
         height: parent.height - toolbar.height - bottomBar.height
         clip: true
 
@@ -146,6 +155,26 @@ Item {
                 }
             }
         }
+
+        SelectionMenu {
+            notes: root.notes
+        }
+    }
+
+    NotesSidebar {
+        id: notesSidebar
+
+        x: parent.width - width
+        y: toolbar.height
+        width: root.notesWidth
+        height: stage.height
+        visible: root.notes.open && root.reader.active
+        notes: root.notes
+        onCloseRequested: {
+            root.notes.setOpen(false)
+            root.focusPage()
+        }
+        onNavigated: root.focusPage()
     }
 
     // KOReader sync found this book further on (or back) on another device.
@@ -663,6 +692,12 @@ Item {
         sequence: "Ctrl+B"
         enabled: root.reader.active
         onActivated: root.act("bookmark")
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Shift+N"
+        enabled: root.reader.active
+        onActivated: root.act("notes")
     }
 
     Shortcut {

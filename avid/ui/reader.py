@@ -22,6 +22,7 @@ from avid.core.kosync import Progress
 from avid.core.reading import ReadingStore
 from avid.ui.appearance import READER_THEMES
 from avid.ui.models import DictListModel
+from avid.ui.notes import NotesController
 from avid.ui.sync import XPOINTER_FORMATS, SyncController
 from avid.ui.web import AvidSchemeHandler, book_url
 
@@ -214,6 +215,7 @@ KEY_ACTIONS = {
     "ctrl+0": "resetSize",
     "ctrl+f": "search",
     "ctrl+g": "page",
+    "ctrl+n": "notes",  # sent only with Shift (Ctrl+Shift+N)
 }
 
 
@@ -290,6 +292,14 @@ class ReaderBridge(QObject):
             self._reader.actionRequested.emit(action)
 
     @Slot(str)
+    def selected(self, payload: str) -> None:
+        self._reader.notes._selected(_load(payload))
+
+    @Slot(str)
+    def annotationClicked(self, payload: str) -> None:
+        self._reader.notes._clicked(_load(payload))
+
+    @Slot(str)
     def openExternal(self, href: str) -> None:
         url = QUrl(href)
         if url.scheme() in ("http", "https", "mailto"):
@@ -311,7 +321,7 @@ class ReaderController(QObject):
     searchChanged = Signal()
     actionRequested = Signal(
         str
-    )  # back, bookmark, bigger, smaller, resetSize, search, page, fullScreen
+    )  # back, bookmark, bigger, smaller, resetSize, search, page, fullScreen, notes
     closed = Signal(int)  # book id
     progressSaved = Signal(int)
     remoteChanged = Signal()  # KOReader sync found this book elsewhere
@@ -325,6 +335,7 @@ class ReaderController(QObject):
         self._toc = TocModel(self)
         self._bookmarks = BookmarkModel(self)
         self._search = SearchModel(self)
+        self.notes = NotesController(self)
         self._book: dict[str, Any] | None = None
         self._error = ""
         self._page_is_ready = False
@@ -470,6 +481,9 @@ class ReaderController(QObject):
     def _get_bridge(self) -> ReaderBridge:
         return self.bridge
 
+    def _get_notes(self) -> NotesController:
+        return self.notes
+
     active: bool = Property(bool, _get_active, notify=changed)  # type: ignore
     bookId: int = Property(int, _get_book_id, notify=changed)  # type: ignore
     title: str = Property(str, _get_title, notify=changed)  # type: ignore
@@ -504,6 +518,7 @@ class ReaderController(QObject):
     bookmarks: BookmarkModel = Property(QObject, _get_bookmarks, constant=True)  # type: ignore
     searchResults: SearchModel = Property(QObject, _get_search_results, constant=True)  # type: ignore
     channel: ReaderBridge = Property(QObject, _get_bridge, constant=True)  # type: ignore
+    notesController: NotesController = Property(QObject, _get_notes, constant=True)  # type: ignore
 
     # -- opening and closing -------------------------------------------------------------
 
@@ -514,7 +529,8 @@ class ReaderController(QObject):
             self.close()
         rows = self.db.query(
             """
-            SELECT b.id, b.title, b.authors, b.format, b.rel_path, l.root_path, l.status
+            SELECT b.id, b.title, b.authors, b.format, b.rel_path, b.identifier,
+                   l.root_path, l.status
               FROM books b JOIN libraries l ON l.id = b.library_id
              WHERE b.id = ?
             """,
@@ -530,6 +546,7 @@ class ReaderController(QObject):
             "title": r["title"] or os.path.basename(path),
             "authors": (r["authors"] or "").replace(" & ", ", "),
             "format": r["format"],
+            "identifier": r["identifier"] or "",
             "path": path,
             "source": book_url(book_id, path),
             "position": state.position if state else None,
@@ -553,6 +570,7 @@ class ReaderController(QObject):
         if not self._error:
             self.reading.mark_opened(book_id)
         self._reload_bookmarks()
+        self.notes.load()
         self.changed.emit()
         self.locationChanged.emit()
         self.searchChanged.emit()
@@ -567,6 +585,7 @@ class ReaderController(QObject):
         self._save_timer.stop()
         self._save()
         self._push(force=True)
+        self.notes.flush()
         book_id = int(self._book["id"])
         self._remote = None
         if self.handler is not None:
@@ -578,6 +597,7 @@ class ReaderController(QObject):
         self._toc.set_rows([])
         self._bookmarks.set_rows([])
         self._search.set_rows([])
+        self.notes.clear()
         self.changed.emit()
         self.locationChanged.emit()
         self.closed.emit(book_id)
@@ -795,6 +815,7 @@ class ReaderController(QObject):
                 "title": self._book["title"],
             },
         )
+        self.notes._send()
 
     def _web_opened(self, data: dict[str, Any]) -> None:
         if self._book is None:
@@ -813,6 +834,7 @@ class ReaderController(QObject):
         sections = data.get("sections") or []
         self._sections = [float(x) for x in sections if isinstance(x, (int, float)) and 0 < x < 1]
         self.changed.emit()
+        self.notes.syncNow()
         if self.sync is not None:
             book_id = int(self._book["id"])
             self.sync.pull(self._book["path"], lambda p: self._remote_progress(book_id, p))
@@ -895,6 +917,7 @@ class ReaderController(QObject):
             self._save_timer.stop()
             self._save()
             self._push(force=True)
+            self.notes.flush()
 
     def _remote_progress(self, book_id: int, progress: Progress) -> None:
         if self._book is None or int(self._book["id"]) != book_id:
@@ -920,6 +943,27 @@ class ReaderController(QObject):
         if self._remote is None or data.get("id") != self._remote["token"]:
             return
         self._remote["target"] = str(data.get("cfi") or "")
+
+    # -- for notes -----------------------------------------------------------------------
+
+    def here(self) -> str:
+        """The start of the page being read, as a CFI."""
+        return str(self._loc("start", "") or self._loc("position", "") or "")
+
+    def here_xpointer(self) -> str:
+        return str(self._loc("xpointer", "") or "")
+
+    def book_info(self) -> dict[str, Any] | None:
+        if self._book is None or self._error:
+            return None
+        b = self._book
+        return {
+            "id": int(b["id"]),
+            "path": b["path"],
+            "title": b["title"],
+            "authors": b["authors"],
+            "identifier": b["identifier"],
+        }
 
     def _get_has_remote(self) -> bool:
         return self._remote is not None

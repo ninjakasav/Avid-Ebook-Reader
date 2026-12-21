@@ -65,8 +65,8 @@ def test_opening_an_epub_sends_it_to_the_page_once_ready(app):
     reader.bridge.ready()
     names = [name for name, _ in log]
     assert names[:3] == ["theme", "font", "layout"]
-    assert names[-1] == "open"
-    opened = log[-1][1]
+    assert names[-2:] == ["open", "annotations"]  # highlights follow the book
+    opened = log[-2][1]
     assert re.fullmatch(r"avid://app/book/\d+/book\.epub", opened["url"])
     assert opened["position"] is None
 
@@ -97,7 +97,8 @@ def test_progress_is_saved_after_a_pause_and_on_close(app, qtbot):
     log = sent(reader)
     reader.openBook(bid)
     reader.bridge.ready()
-    assert log[-1][1]["position"] == "epubcfi(/6/8!/4,/2/1:0,/4/1:10)"
+    opened = next(args for name, args in log if name == "open")
+    assert opened["position"] == "epubcfi(/6/8!/4,/2/1:0,/4/1:10)"
 
 
 def test_library_progress_follows_the_reader(app):
