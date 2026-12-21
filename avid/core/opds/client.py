@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import ipaddress
+import logging
 import threading
 import time
 from collections.abc import Generator
@@ -32,6 +33,13 @@ ACCEPT = (
     "application/atom+xml;q=0.9, application/json;q=0.8, application/xml;q=0.5, */*;q=0.1"
 )
 USER_AGENT = f"Avid/{__version__}"
+log = logging.getLogger("avid.opds")
+
+
+def loggable(url: str) -> str:
+    """A URL for the log: host and path, without the query (it may hold keys)."""
+    parts = urlsplit(url)
+    return f"{parts.netloc}{parts.path}" + ("?…" if parts.query else "")
 
 
 class OpdsError(Exception):
@@ -141,6 +149,24 @@ class OpdsClient:
     def _get(
         self, url: str, accept: str, limit: int, headers: dict[str, str] | None = None
     ) -> Fetched:
+        started = time.monotonic()
+        shown = loggable(url)
+        log.info("GET %s", shown)
+        try:
+            fetched = self._fetch(url, accept, limit, headers)
+        except OpdsError as exc:
+            log.info("GET %s failed after %.2fs: %s", shown, time.monotonic() - started, exc)
+            raise
+        log.info(
+            "GET %s → %d, %s bytes in %.2fs",
+            shown,
+            fetched.status,
+            f"{len(fetched.content):,}",
+            time.monotonic() - started,
+        )
+        return fetched
+
+    def _fetch(self, url: str, accept: str, limit: int, headers: dict[str, str] | None) -> Fetched:
         scheme = urlsplit(url).scheme.lower()
         if scheme not in ("http", "https"):
             raise OpdsError("format", f"unsupported address: {url}")
@@ -194,10 +220,20 @@ class OpdsClient:
             cached.at = time.monotonic()
             return cached.feed
         final = response.url
+        started = time.monotonic()
         try:
             feed = parse_feed(response.content, response.headers.get("content-type", ""), final)
         except ParseError as exc:
+            log.info("parse %s failed: %s", loggable(final), exc)
             raise OpdsError("format", str(exc)) from exc
+        log.info(
+            "parsed %s: %s, %d links, %d books in %.2fs",
+            loggable(final),
+            feed.version_label,
+            len(feed.navigation),
+            len(feed.publications),
+            time.monotonic() - started,
+        )
         with self._lock:
             self._cache[url] = _Cached(
                 time.monotonic(),

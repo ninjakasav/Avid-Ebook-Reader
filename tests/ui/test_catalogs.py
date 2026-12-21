@@ -3,7 +3,10 @@ paging, search, sign-in and the "In library" state."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
+from PySide6.QtCore import QUrl
 
 from avid.core.covers import CoverCache
 from avid.core.db import Database
@@ -84,7 +87,7 @@ def test_root_shows_sections_and_the_newest_shelf(qtbot, app):
     assert catalogs.shelf.count == 5
     first = catalogs.shelf.rows[0]
     assert first["action"] == "download" and first["formatText"] == "EPUB · 500 KB"
-    assert first["coverSource"].startswith(f"image://opds/{catalogs.currentCatalogId}/")
+    assert first["coverKey"] and first["coverUrl"].endswith("/cover-thumbnail.jpg")
     row = catalogs.catalogs.rows[0]
     assert (row["name"], row["status"], row["signIn"]) == ("Standard Ebooks", "ok", False)
 
@@ -196,12 +199,18 @@ def test_remove_catalog(qtbot, app):
     assert app.catalogs.catalogs.count == 0 and not app.catalogs.active
 
 
-def test_covers_are_fetched_through_the_catalog(qtbot, app):
+def test_covers_are_fetched_into_files(qtbot, app):
     catalogs = app.catalogs
-    add(qtbot, catalogs, CALIBRE)
+    add(qtbot, catalogs, CALIBRE)  # signed in: covers need the catalog's credentials
     catalogs.openFeed(catalogs.navigation.rows[0]["href"], "By Newest")
     settle(qtbot, catalogs)
-    source = catalogs.publications.rows[0]["coverSource"]
-    fetch = catalogs.cover_fetcher(source.removeprefix("image://opds/"))
-    assert fetch is not None and fetch()[:2] == b"\xff\xd8"  # a JPEG, fetched signed in
-    assert catalogs.cover_fetcher("1/unknown") is None
+    rows = catalogs.publications.rows
+    qtbot.waitUntil(lambda: all(r["coverSource"] for r in rows), timeout=5000)
+    path = Path(QUrl(rows[0]["coverSource"]).toLocalFile())
+    assert path.suffix == ".jpg" and path.read_bytes()[:2] == b"\xff\xd8"
+    # Shown again, the cached file is used straight away.
+    catalogs.goBack(0)
+    settle(qtbot, catalogs)
+    catalogs.openFeed(catalogs.navigation.rows[0]["href"], "By Newest")
+    settle(qtbot, catalogs)
+    assert all(r["coverSource"] for r in catalogs.publications.rows)

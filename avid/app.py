@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
@@ -18,9 +19,7 @@ from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.opds.catalogs import Secrets
 from avid.ui import web
-from avid.ui.catalogs import OpdsCoverProvider
 from avid.ui.controller import AppController
-from avid.ui.cover_provider import CoverProvider
 from avid.ui.icon_provider import IconProvider
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -37,6 +36,17 @@ def configure_application() -> None:
     QCoreApplication.setApplicationName("Avid")
     QCoreApplication.setApplicationVersion(__version__)
     QQuickStyle.setStyle("Basic")
+
+
+def configure_logging() -> None:
+    """Avid's own messages go to stderr: INFO by default, AVID_LOG=debug|warning to change."""
+    level = getattr(logging, os.environ.get("AVID_LOG", "info").upper(), logging.INFO)
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s %(name)s: %(message)s", "%H:%M:%S"))
+    logger = logging.getLogger("avid")
+    logger.setLevel(level)
+    logger.addHandler(handler)
+    logger.propagate = False
 
 
 def load_fonts() -> set[str]:
@@ -70,8 +80,6 @@ def create_engine(
     engine = QQmlApplicationEngine()
     engine.addImportPath(str(QML_DIR))
     engine.addImageProvider("icon", IconProvider(ICONS_DIR))
-    engine.addImageProvider("covers", CoverProvider(controller.scanner.covers.directory))
-    engine.addImageProvider("opds", OpdsCoverProvider(controller.catalogs))
     backend = engine.singletonInstance("Avid", "Backend")
     if not isinstance(backend, QObject):
         raise RuntimeError("the Avid QML module has no Backend singleton")
@@ -116,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gallery", action="store_true", help="open the component gallery")
     parser.add_argument("--version", action="version", version=f"Avid {__version__}")
     args, qt_args = parser.parse_known_args(argv[1:])
+    configure_logging()
 
     prepare_web_engine()
     configure_application()
