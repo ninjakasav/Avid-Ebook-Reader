@@ -12,6 +12,11 @@ ENVIRONMENT_NOISE = (
     "QVulkanInstance: Failed to initialize Vulkan",
     "GBM is not supported with the current configuration",
     "GPUInfo not initialized",
+    # In the Flatpak: Chromium's sandbox is off by design (Flatpak's applies), and the
+    # offscreen platform has no OpenGL there, so Qt Quick falls back to software.
+    "Sandboxing disabled by user.",
+    "QRhiGles2: Failed to create",
+    "Failed to create RHI for backend",
 )
 
 

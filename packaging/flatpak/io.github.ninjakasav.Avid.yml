@@ -31,6 +31,11 @@ finish-args:
   - --talk-name=org.freedesktop.secrets
   # Chromium's own sandbox can't nest inside Flatpak's; the Flatpak sandbox applies.
   - --env=QTWEBENGINE_DISABLE_SANDBOX=1
+  # Qt's base libraries come from the runtime (/usr) but Qt WebEngine from the BaseApp
+  # (/app), so WebEngine would look for its helper and data under /usr.
+  - --env=QTWEBENGINEPROCESS_PATH=/app/bin/QtWebEngineProcess
+  - --env=QTWEBENGINE_RESOURCES_PATH=/app/resources
+  - --env=QTWEBENGINE_LOCALES_PATH=/app/translations/qtwebengine_locales
 
 cleanup-commands:
   - /app/cleanup-BaseApp.sh
