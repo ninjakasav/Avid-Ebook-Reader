@@ -80,6 +80,38 @@ const SANS = new Set(['Inter', 'Atkinson Hyperlegible', 'OpenDyslexic'])
 const familyStack = family => !family || family === 'book' ? null
     : `"${family}", ${SANS.has(family) ? 'sans-serif' : 'serif'}`
 
+// Monospaced text keeps the book's font even when "Override book fonts" is on: code
+// elements and everything in them, and whatever the book's CSS sets in a monospaced
+// face (marked by markMonospace when a section loads).
+const MONO_TAGS = ['code', 'pre', 'kbd', 'samp', 'tt', '[data-avid-mono]']
+const MONO_SELECTOR = MONO_TAGS.flatMap(t => [t, `${t} *`]).join(', ')
+const MONO_FAMILY = /mono(?!type)|courier|consolas|monaco|menlo|inconsolata|lucida console|andale|fixedsys|\bcode\b/i
+
+const isMonospace = family => MONO_FAMILY.test(family ?? '')
+
+// Mark the elements the book sets in a monospaced font: by its stylesheets (rules in
+// @media and @supports included) and by style attributes. Read from the CSS itself,
+// since the computed style already carries the override.
+const markMonospace = doc => {
+    const selectors = []
+    const walk = rules => {
+        for (const rule of rules ?? []) {
+            if (rule.selectorText && isMonospace(rule.style?.fontFamily)) selectors.push(rule.selectorText)
+            else if (rule.cssRules) walk(rule.cssRules)
+        }
+    }
+    for (const sheet of doc.styleSheets) {
+        try { walk(sheet.cssRules) } catch { /* unreadable sheet: skip it */ }
+    }
+    for (const selector of selectors) {
+        try {
+            for (const el of doc.querySelectorAll(selector)) el.setAttribute('data-avid-mono', '')
+        } catch { /* a selector this engine can't match */ }
+    }
+    for (const el of doc.querySelectorAll('[style*="font-family"]'))
+        if (isMonospace(el.style.fontFamily)) el.setAttribute('data-avid-mono', '')
+}
+
 // [before, after]: `before` loses to the publisher's CSS, `after` wins over it.
 const bookStyles = () => {
     const t = state.theme ?? {}
@@ -127,7 +159,7 @@ table { table-layout: auto !important; }
 hr { border-color: ${t.rule ?? '#D5CDBE'} !important; }
 ${f.override ? `
 html { font-size: ${f.size}px !important; }
-${familyStack(f.family) ? `body, body *:not(code, pre, kbd, samp, tt) {
+${familyStack(f.family) ? `body, body *:not(${MONO_SELECTOR}) {
     font-family: ${familyStack(f.family)} !important;
 }` : ''}
 p, li, blockquote, dd, div {
@@ -359,6 +391,7 @@ const openBook = async ({ url, position, fraction, title }) => {
     view.addEventListener('relocate', onRelocate)
     view.addEventListener('load', ({ detail: { doc } }) => {
         watchKeys(doc)
+        markMonospace(doc)
         doc.addEventListener('wheel', onWheel, { passive: false })
     })
     view.addEventListener('external-link', e => {

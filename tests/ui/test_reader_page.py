@@ -1,5 +1,6 @@
 """The reader in the real window: foliate-js in Qt WebEngine, offscreen."""
 
+import json
 import os
 import threading
 import zipfile
@@ -286,3 +287,55 @@ def test_each_reading_font_loads_in_the_page(qtbot, window):
             win.grabWindow().save(str(Path(shots) / f"font-{file.split('.')[0]}.png"))
     assert reader.error == ""
     reader.setFontFamily("book")
+
+
+MONO_BODY = (
+    "<style>.listing { font-family: 'Courier New', monospace; }"
+    " @media all { .terminal { font-family: Menlo, Consolas; } }</style>"
+    f"{PARAGRAPH}</p>"
+    '<p id="prose">Plain prose.</p>'
+    '<pre id="pre"><span id="inpre">let x = 1;</span></pre>'
+    '<p>Run <code id="code">cargo build</code> first.</p>'
+    '<p class="listing" id="listing">fn main() {}</p>'
+    '<div class="terminal" id="terminal">$ ls</div>'
+    '<p id="inline" style="font-family: monospace">inline</p>'
+    f"<p>{PARAGRAPH}"
+)
+
+# Reads each element's computed font into the page title, where the test can see it.
+FONTS_JS = """
+(() => {
+    const doc = document.querySelector('foliate-view').renderer.getContents()[0].doc
+    const ids = ['prose', 'pre', 'inpre', 'code', 'listing', 'terminal', 'inline']
+    document.title = JSON.stringify(Object.fromEntries(ids.map(id =>
+        [id, doc.defaultView.getComputedStyle(doc.getElementById(id)).fontFamily])))
+})()
+"""
+
+
+def test_overriding_fonts_keeps_monospaced_text(qtbot, window):
+    from PySide6.QtCore import Q_ARG, QMetaObject
+
+    controller, win = window(("Code", MONO_BODY))
+    reader, _ = open_book(qtbot, controller, "Code")
+    view = win.findChild(QObject, "readerWebView")
+    assert view is not None
+    reader.setFontFamily("Literata")
+    reader.setOverrideFonts(True)
+    try:
+        qtbot.wait(500)
+
+        def fonts():
+            QMetaObject.invokeMethod(view, "runJavaScript", Q_ARG(str, FONTS_JS))
+            qtbot.wait(100)
+            title = view.property("title")
+            return json.loads(title) if title.startswith("{") else {}
+
+        qtbot.waitUntil(lambda: "Literata" in fonts().get("prose", ""), timeout=10_000)
+        found = fonts()
+        assert found["prose"].startswith("Literata")
+        for key in ("pre", "inpre", "code", "listing", "terminal", "inline"):
+            assert "Literata" not in found[key], (key, found[key])
+    finally:
+        reader.setOverrideFonts(False)
+        reader.setFontFamily("book")
