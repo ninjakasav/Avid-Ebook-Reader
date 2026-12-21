@@ -58,12 +58,27 @@ const fontFaces = () => [
     ['Inter', 'Inter-Medium.ttf', 500, 'normal'],
     ['Inter', 'Inter-SemiBold.ttf', 600, 'normal'],
     ['Inter', 'Inter-Bold.ttf', 700, 'normal'],
+    // Variable fonts: one file covers a range of weights.
+    ['Literata', 'Literata.ttf', '200 900', 'normal'],
+    ['Literata', 'Literata-Italic.ttf', '200 900', 'italic'],
+    ['EB Garamond', 'EBGaramond.ttf', '400 800', 'normal'],
+    ['EB Garamond', 'EBGaramond-Italic.ttf', '400 800', 'italic'],
+    ['Atkinson Hyperlegible', 'AtkinsonHyperlegible-Regular.ttf', 400, 'normal'],
+    ['Atkinson Hyperlegible', 'AtkinsonHyperlegible-Bold.ttf', 700, 'normal'],
+    ['Atkinson Hyperlegible', 'AtkinsonHyperlegible-Italic.ttf', 400, 'italic'],
+    ['Atkinson Hyperlegible', 'AtkinsonHyperlegible-BoldItalic.ttf', 700, 'italic'],
+    ['OpenDyslexic', 'OpenDyslexic-Regular.otf', 400, 'normal'],
+    ['OpenDyslexic', 'OpenDyslexic-Bold.otf', 700, 'normal'],
+    ['OpenDyslexic', 'OpenDyslexic-Italic.otf', 400, 'italic'],
+    ['OpenDyslexic', 'OpenDyslexic-BoldItalic.otf', 700, 'italic'],
 ].map(([family, file, weight, style]) => `@font-face { font-family: "${family}";
     src: url("${ORIGIN}/fonts/${file}"); font-weight: ${weight}; font-style: ${style}; }`).join('\n')
 
+const SANS = new Set(['Inter', 'Atkinson Hyperlegible', 'OpenDyslexic'])
+
 // null for "book": keep the publisher's fonts.
-const familyStack = family => family === 'Inter' ? '"Inter", sans-serif'
-    : family === 'Merriweather' ? '"Merriweather", serif' : null
+const familyStack = family => !family || family === 'book' ? null
+    : `"${family}", ${SANS.has(family) ? 'sans-serif' : 'serif'}`
 
 // [before, after]: `before` loses to the publisher's CSS, `after` wins over it.
 const bookStyles = () => {

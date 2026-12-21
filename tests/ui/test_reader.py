@@ -260,3 +260,29 @@ def test_every_theme_is_complete_and_readable(name):
 def test_oled_is_true_black_with_visible_strips():
     oled = THEMES["oled"]
     assert oled["page"] == "#000000" and oled["strip"] != oled["page"]
+
+
+def test_every_font_choice_is_bundled_with_its_license():
+    """Each family in the menu has @font-face rules in reader.js whose files exist."""
+    import re
+
+    from avid.ui.reader import FONT_FAMILIES
+    from avid.ui.web import FONTS_DIR, WEB_DIR
+
+    script = (WEB_DIR / "reader.js").read_text()
+    faces = re.findall(r"\['([^']+)', '([^']+\.(?:ttf|otf))'", script)
+    assert faces
+    for _family, file in faces:
+        assert (FONTS_DIR / file).is_file(), file
+    covered = {family for family, _ in faces}
+    for value, _label in FONT_FAMILIES[1:]:
+        assert value in covered, value
+        assert list(FONTS_DIR.glob(f"OFL-{value.replace(' ', '')}.txt")), value
+
+
+def test_bundled_fonts_load_in_qt(qapp):
+    from avid import app as avid_app
+    from avid.ui.reader import FONT_FAMILIES
+
+    families = avid_app.load_fonts()
+    assert {value for value, _ in FONT_FAMILIES[1:]} <= families
