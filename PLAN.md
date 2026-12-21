@@ -381,7 +381,34 @@ Each milestone ends with a working app and with its design frames reproduced. Do
 - **Packaging:** `packaging/` (desktop entry, AppStream metadata, icon, Flatpak manifest, AppImage script); `tools/flatpak_deps.py` pins the Python dependencies as wheels with sha256s. Flathub's newest PySide6 BaseApp is 6.11, so the Flatpak runs Avid on PySide6 6.11 while development uses 6.12.
 - **Flatpak built (2026-12-20):** 716 MB installed. Qt's base libraries come from the KDE runtime under /usr while Qt WebEngine comes from the BaseApp under /app, so the manifest points `QTWEBENGINEPROCESS_PATH`, `QTWEBENGINE_RESOURCES_PATH` and `QTWEBENGINE_LOCALES_PATH` at /app. The whole suite passes inside it on PySide6 6.11 (`tools/flatpak_test.sh`; only the qmllint test is skipped). The AppImage script has not been run yet.
 
-Rough total: **6–9 weeks** for one developer.
+### M6 · KOReader sync (1 week)
+Reading position shared with KOReader through a KOReader sync server (`kosync`: the public sync.koreader.rocks or a self-hosted one), both ways.
+
+- **Protocol:** `POST /users/create`, `GET /users/auth`, `PUT /syncs/progress`, `GET /syncs/progress/<document>`, with `x-auth-user` and `x-auth-key` (the MD5 of the password, as KOReader sends it) and `Accept: application/vnd.koreader.v1+json`. Progress is `{document, progress, percentage, device, device_id}`; the server adds `timestamp`.
+- **Book identity:** KOReader's partial MD5 (1 KB samples at 256 B, 1 KB, 4 KB … 1 GB), so the same file matches on every device. Cached per file by size and mtime.
+- **Position:** KOReader stores a CREngine XPointer (`/body/DocFragment[14]/body/div/p[3]/text().52`). `DocFragment[n]` is spine item n; the rest is an element path inside its `<body>` and a character offset. `reader.js` converts between it and foliate's CFI using the section's DOM: element indexes count same-named siblings and leave out `[1]` when alone; text nodes count non-blank text only. A path that doesn't resolve falls back to the deepest element that does, then to the percentage.
+- **When:** pull on opening a book; if another device is ahead (newer timestamp, more than about one page away), the reader shows "KOReader on <device> is at 45% · Go there", never jumping on its own. Push after the reader rests on a page (at most every 30 s), on closing the book and on quit. Offline or failing servers never block reading; a failure shows once in Settings.
+- **Settings:** Sync section with server (default sync.koreader.rocks), user name, password (kept in the keyring as its MD5), Register / Sign in / Sign out, this device's name, and "Sync automatically". KOReader's "Filename" document matching isn't supported; the binary match is KOReader's default.
+- **Scope:** EPUB and KEPUB sync both ways with exact positions. MOBI/AZW3 and FB2 are split differently by KOReader's CREngine than by foliate, and CBZ positions are page numbers in KOReader, so those only offer another device's place, by percentage, and don't push.
+- **Tests:** the partial MD5 against KOReader's algorithm on known files; the client against a fixture kosync server; XPointer ↔ CFI round trips on fixture books and on real KOReader strings.
+
+**As built (2026-12-20):**
+- `avid/core/kosync.py`: `partial_md5` (KOReader's sample offsets, including LuaJIT's first sample at 0), `KosyncClient` (register, authorize, get and update progress; plain http only for local hosts; answers capped at 64 KB) and `Progress`.
+- `avid/web/xpointer.js`: `fromRange`, `parse`, `toRange`. `reader.js` adds `xpointer` to every relocation and resolves a remote XPointer to a CFI in its section's document (`resolveXPointer` → the bridge's `resolved`). Every text position of the test book round-trips, and KOReader-style strings (nested divs, `text()[2]`, inline elements, a missing step) land on the right words or the nearest element.
+- `avid/ui/sync.py` (`app.sync`): the account, with the password's MD5 in the keyring (`kosync`), a device id made once, and pushes held to one per 30 s unless closing or quitting. The reader pulls when a book has loaded and shows "KOReader on <device> is at N% · Go there / Stay here" when that place is more than about a page away; it never moves on its own.
+- **Settings → KOReader sync:** server (sync.koreader.rocks by default), user name and password with Sign in and Register, then Sign out, "Sync automatically" and the device name.
+- **Not yet checked against a real KOReader device:** the hash and XPointer format follow KOReader's and CREngine's code; the first real sync is the check.
+
+### M7 · Appearance (3–5 days)
+Interface customization beyond the reader's paper themes.
+
+- **Modes:** Dark (today's palette), OLED (true black window and surfaces, borders kept visible) and Light (a light counterpart of every `bg/*`, `text/*`, `border/*` and `scrollbar/*` token, designed in Avid.figcraft first), plus "Follow system" using the platform's colour scheme.
+- **Accent colour:** a palette of 8 accents (amber as today, plus e.g. blue, teal, green, rose, violet, orange, graphite) and a custom colour picker; text on accent keeps WCAG AA contrast, picking a darker or lighter shade per mode when needed.
+- **How:** `Theme.qml` keeps the generated tokens as the Dark mode; an `Appearance` singleton holds the mode and accent and exposes the live colours every component binds to (a mechanical rename from `Theme.bgWindow` to `Appearance.bgWindow`). Changes apply instantly without a restart, and the reader's default paper theme follows the mode (Light → Paper, Dark → Dark, OLED → OLED) unless the user picked one.
+- **Settings:** an Appearance section with the mode as a segmented choice, accent swatches and the preview of a card and a button.
+- **Tests:** every mode and accent meets contrast for text and focus rings; screenshots of the library in each mode.
+
+Rough total: **6–9 weeks** for one developer up to M5, plus about two weeks for M6 and M7.
 
 ---
 

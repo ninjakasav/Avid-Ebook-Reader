@@ -10,6 +10,7 @@ Rectangle {
     property string body
     property string actionText: ""
     property string secondaryText: qsTr("Dismiss")
+    property string iconName: kind === "info" ? "lock" : "warning"
 
     signal actionClicked
     signal secondaryClicked
@@ -33,7 +34,7 @@ Rectangle {
 
         Icon {
             Layout.alignment: Qt.AlignVCenter
-            name: root.kind === "info" ? "lock" : "warning"
+            name: root.iconName
             color: root.kind === "error" ? Theme.statusError : root.kind === "warning" ? Theme.accent : Theme.textSecondary
         }
 

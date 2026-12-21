@@ -148,6 +148,29 @@ Item {
         }
     }
 
+    // KOReader sync found this book further on (or back) on another device.
+    Banner {
+        objectName: "remoteBanner"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: toolbar.height + Theme.space3
+        width: Math.min(560, parent.width - 2 * Theme.space5)
+        visible: root.reader.hasRemote
+        kind: "info"
+        iconName: "refresh"
+        title: qsTr("KOReader on %1 is at %2%").arg(root.reader.remoteDevice).arg(root.reader.remotePercent)
+        body: qsTr("You're at %1% here.").arg(Math.round(root.reader.fraction * 100))
+        actionText: qsTr("Go there")
+        secondaryText: qsTr("Stay here")
+        onActionClicked: {
+            root.reader.goToRemote()
+            root.focusPage()
+        }
+        onSecondaryClicked: {
+            root.reader.dismissRemote()
+            root.focusPage()
+        }
+    }
+
     ReaderBottomBar {
         id: bottomBar
 

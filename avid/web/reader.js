@@ -2,10 +2,11 @@
 //
 // Python drives the page through the web channel object `bridge` (ReaderBridge in
 // avid/ui/reader.py): it emits `command(name, json)` and the page answers through the
-// bridge's slots: ready, opened, relocated, searched, failed, key, openExternal.
+// bridge's slots: ready, opened, relocated, searched, resolved, failed, key, openExternal.
 
 import './foliate-js/view.js'
 import * as CFI from './foliate-js/epubcfi.js'
+import * as XPointer from './xpointer.js'
 
 const ORIGIN = 'avid://app'
 const $ = id => document.getElementById(id)
@@ -307,6 +308,40 @@ const shorten = (label, max = 90) => {
     return text.length <= max ? text : text.slice(0, max).replace(/\s+\S*$/, '') + '…'
 }
 
+// KOReader's form of the position, for KOReader sync. Fixed-layout books have none.
+const xpointerOf = detail => {
+    const index = detail.section?.current
+    if (state.view?.isFixedLayout || !Number.isInteger(index) || !detail.range) return ''
+    try {
+        return XPointer.fromRange(detail.range.startContainer.ownerDocument, index, detail.range)
+    } catch (e) {
+        console.warn('no XPointer for this position', e)
+        return ''
+    }
+}
+
+// A KOReader position as a CFI in this book: '' when its section isn't there. `exact`
+// is false when only part of the path matched, so the CFI is the nearest element.
+const resolveXPointer = async ({ xpointer, id }) => {
+    let cfi = ''
+    let exact = false
+    try {
+        const parsed = XPointer.parse(xpointer)
+        const section = parsed && state.view?.book?.sections?.[parsed.index]
+        if (section?.createDocument) {
+            const doc = await section.createDocument()
+            const found = XPointer.toRange(doc, parsed)
+            if (found.range) {
+                cfi = state.view.getCFI(parsed.index, found.range)
+                exact = found.exact
+            }
+        }
+    } catch (e) {
+        console.warn('could not resolve a KOReader position', e)
+    }
+    send('resolved', { id, cfi, exact })
+}
+
 const onRelocate = ({ detail }) => {
     const loc = detail.location ?? {}
     // Before its first layout settles, foliate can report -1 or NaN here.
@@ -322,6 +357,7 @@ const onRelocate = ({ detail }) => {
         chapter: shorten(detail.tocItem?.label ?? ''),
         chapterHref: detail.tocItem?.href ?? '',
         pageLabel: detail.pageItem?.label ?? '',
+        xpointer: xpointerOf(detail),
     }
     const r = state.view.renderer
     document.body.classList.toggle('at-start', !!r.atStart)
@@ -520,6 +556,7 @@ const commands = {
         state.view?.goToFraction((n - 1) / pages + 0.5 / pages)
     }),
     search,
+    resolveXPointer: afterOpen(resolveXPointer),
     clearSearch: () => {
         state.searching = null
         state.view?.clearSearch()

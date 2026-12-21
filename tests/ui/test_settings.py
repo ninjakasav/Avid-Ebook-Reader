@@ -1,11 +1,12 @@
 """The settings dialog (M5): the window frame, each library's watching and format,
-where downloads go, and the about text."""
+where downloads go, KOReader sync (M6) and the about text."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
+import httpx
 import pytest
 from PySide6.QtCore import QMetaObject, QObject
 from PySide6.QtQuick import QQuickItem, QQuickWindow
@@ -16,6 +17,7 @@ from avid.core.db import Database
 from avid.core.opds.catalogs import Secrets
 from avid.ui.controller import AppController
 from tests.core import books
+from tests.core.test_kosync import Server
 from tests.ui.test_qml import qml_messages  # noqa: F401  (fixture)
 
 
@@ -24,7 +26,11 @@ def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
     books.make_epub(tmp_path / "Books" / "a.epub", "Solaris", ("Stanisław Lem",))
     db = Database(tmp_path / "avid.sqlite3")
     controller = AppController(
-        db, CoverCache(tmp_path / "covers"), watch=False, secrets=Secrets(memory=True)
+        db,
+        CoverCache(tmp_path / "covers"),
+        watch=False,
+        secrets=Secrets(memory=True),
+        sync_transport=httpx.MockTransport(Server()),
     )
     with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
         controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
@@ -100,3 +106,45 @@ def test_the_title_bar_choice_is_remembered(qtbot, ui):
         assert second.property("frameless") is False
     finally:
         second.close()
+
+
+def shot(window, name: str) -> None:
+    if os.environ.get("SHOTS"):
+        Path(os.environ["SHOTS"]).mkdir(parents=True, exist_ok=True)
+        window.grabWindow().save(str(Path(os.environ["SHOTS"]) / name))
+
+
+def test_registering_for_koreader_sync(qtbot, ui):
+    window, controller, messages, _engine = ui
+    dialog = find(window, "settingsDialog")
+    QMetaObject.invokeMethod(dialog, "open")
+    qtbot.waitUntil(lambda: dialog.property("opened"), timeout=2000)
+    content = dialog.property("contentItem")
+    assert isinstance(content, QQuickItem)
+    server = find_item(content, "syncServerField")
+    assert server.property("text") == "https://sync.koreader.rocks"
+    server.setProperty("text", "https://sync.test")
+    find_item(content, "syncUserField").setProperty("text", "reader")
+    find_item(content, "syncPasswordField").setProperty("text", "secret")
+    auto = find_item(content, "syncAutoSwitch")
+    assert not auto.property("visible")
+
+    QMetaObject.invokeMethod(find_item(content, "syncRegister"), "clicked")
+    qtbot.waitUntil(lambda: controller.sync.signedIn, timeout=5000)
+    qtbot.wait(100)
+    assert auto.property("visible") and auto.property("checked")
+    assert not find_item(content, "syncServerField").property("visible")
+    assert find_item(content, "syncStatus").property("text") == ""
+    shot(window, "settings-sync.png")
+
+    flip(auto)
+    assert not controller.sync.auto
+    device = find_item(content, "syncDeviceField")
+    device.setProperty("text", "  Study   desk ")
+    QMetaObject.invokeMethod(device, "editingFinished")
+    assert controller.sync.deviceName == "Study desk"
+
+    QMetaObject.invokeMethod(find_item(content, "syncSignOut"), "clicked")
+    assert not controller.sync.signedIn
+    assert find_item(content, "syncPasswordField").property("text") == ""
+    assert messages == []
