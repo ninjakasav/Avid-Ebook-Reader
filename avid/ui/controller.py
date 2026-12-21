@@ -7,6 +7,7 @@ import threading
 import time
 import zlib
 from concurrent.futures import Future
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -87,8 +88,10 @@ def palette_index(title: str) -> int:
     return zlib.crc32(title.casefold().encode()) % PALETTE_SIZE
 
 
-def cover_source(key: str | None) -> str:
-    return f"image://covers/{key}" if key else ""
+def cover_source(key: str | None, directory: Path) -> str:
+    """A cached cover as a file URL. QML loads it itself: a Python image provider would
+    run on Qt's image thread, and can deadlock with the GUI thread over the GIL."""
+    return QUrl.fromLocalFile(str(directory / f"{key}.webp")).toString() if key else ""
 
 
 def to_path(path_or_url: str) -> str:
@@ -98,13 +101,13 @@ def to_path(path_or_url: str) -> str:
     return os.path.expanduser(path_or_url.strip())
 
 
-def book_row(b: dict[str, Any]) -> dict[str, Any]:
+def book_row(b: dict[str, Any], covers: Path) -> dict[str, Any]:
     """A work from LibraryStore.books() as the book models' row."""
     return {
         "bookId": b["id"],
         "title": b["title"],
         "authors": b["authors"].replace(" & ", ", "),
-        "coverSource": cover_source(b["cover_key"]),
+        "coverSource": cover_source(b["cover_key"], covers),
         "fraction": float(b["fraction"] or 0),
         "opened": bool(b["opened"]),
         "paletteIndex": palette_index(b["title"]),
@@ -698,7 +701,7 @@ class AppController(QObject):
                 if b["id"] not in seen:
                     seen.add(b["id"])
                     flat.append(b)
-        self._books.set_rows(book_row(b) for b in flat)
+        self._books.set_rows(book_row(b, self.scanner.covers.directory) for b in flat)
         self._rebuild_rows()
 
     def _rebuild_rows(self) -> None:
@@ -731,7 +734,7 @@ class AppController(QObject):
                         "title": "",
                         "count": len(chunk),
                         "collapsed": False,
-                        "books": [book_row(b) for b in chunk],
+                        "books": [book_row(b, self.scanner.covers.directory) for b in chunk],
                     }
                 )
         self._rows.set_rows(rows)
@@ -742,7 +745,7 @@ class AppController(QObject):
                 "bookId": b["id"],
                 "title": b["title"],
                 "authors": b["authors"].replace(" & ", ", "),
-                "coverSource": cover_source(b["cover_key"]),
+                "coverSource": cover_source(b["cover_key"], self.scanner.covers.directory),
                 "fraction": float(b["fraction"] or 0),
                 "paletteIndex": palette_index(b["title"]),
             }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
@@ -20,7 +21,10 @@ class _Invoker(QObject):
 
     @Slot(object)
     def _run(self, fn: Callable[[], None]) -> None:
-        fn()
+        try:
+            fn()
+        except Exception:
+            logging.getLogger("avid.jobs").exception("a job's result handler failed")
 
 
 class JobRunner(QObject):

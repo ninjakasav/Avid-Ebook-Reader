@@ -76,7 +76,7 @@ def test_add_library_scans_and_fills_models(qtbot, controller, folder):
     assert current["errorCount"] == 1
 
     covers = {r["title"]: r["coverSource"] for r in controller.books.rows}
-    assert covers["Left Hand of Darkness"].startswith("image://covers/")
+    assert covers["Left Hand of Darkness"].startswith("file://")
     assert covers["Piranesi"] == ""
     row = next(r for r in controller.books.rows if r["title"] == "Piranesi")
     assert row["paletteIndex"] == palette_index("Piranesi")

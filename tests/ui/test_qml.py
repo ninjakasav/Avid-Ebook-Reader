@@ -157,3 +157,12 @@ def test_search_field_filters_the_grid(qtbot, qml_messages, tmp_path):
     qtbot.waitUntil(lambda: controller.books.count == total)
     assert qml_messages == []
     window.close()
+
+
+def test_no_threaded_python_image_providers(qapp):
+    """Covers are files. A Python image provider runs on Qt's image thread and can
+    deadlock with the GUI thread over the GIL; the catalog view once froze on it."""
+    engine = avid_app.create_engine("library", avid_app.create_controller(watch=False))
+    assert engine.imageProvider("covers") is None
+    assert engine.imageProvider("opds") is None
+    assert engine.imageProvider("icon") is not None  # synchronous: runs on the GUI thread

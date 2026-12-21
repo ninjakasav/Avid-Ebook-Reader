@@ -7,29 +7,31 @@ result that arrives after the user has moved on is dropped (generation counter).
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import threading
-from collections import OrderedDict
-from collections.abc import Callable
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from PySide6.QtCore import Property, QObject, QSize, Qt, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices, QImage
-from PySide6.QtQuick import QQuickAsyncImageProvider, QQuickImageResponse, QQuickTextureFactory
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 
+from avid.core import paths
 from avid.core.db import Database
 from avid.core.opds.catalogs import Catalog, CatalogError, CatalogStore, Secrets, default_name
-from avid.core.opds.client import OpdsClient, OpdsError, plain_http_to_public, probe
+from avid.core.opds.client import OpdsClient, OpdsError, loggable, plain_http_to_public, probe
 from avid.core.opds.match import LibraryIndex
 from avid.core.opds.model import Feed, NavEntry, Publication, offer
 from avid.ui.jobs import JobRunner
 from avid.ui.models import DictListModel
 
 SHELF_SIZE = 10
+log = logging.getLogger("avid.opds")
 LOCKED_SAVED = "The server rejected the saved password."
 LOCKED_NONE = "This catalog asks you to sign in."
 FORMAT_NAMES = {
@@ -100,57 +102,6 @@ class _Browse:
     stack: list[_Page] = field(default_factory=list)
 
 
-# -- covers -----------------------------------------------------------------------------
-
-
-class _CoverResponse(QQuickImageResponse):
-    def __init__(self, pool: ThreadPoolExecutor, fetch: Callable[[], bytes] | None, size: QSize):
-        super().__init__()
-        self._image = QImage()
-        self._error = ""
-        self._fetch = fetch
-        self._size = QSize(size)
-        pool.submit(self._run)
-
-    def _run(self) -> None:
-        image = QImage()
-        try:
-            if self._fetch is None:
-                raise OpdsError("format", "unknown cover")
-            image = QImage.fromData(self._fetch())
-        except Exception as exc:  # any failure falls back to the generated cover
-            self._error = str(exc) or "cover unavailable"
-        if image.isNull() and not self._error:
-            self._error = "not an image"
-        elif not image.isNull() and self._size.isValid() and not self._size.isEmpty():
-            image = image.scaled(
-                self._size,
-                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        self._image = image
-        self.finished.emit()
-
-    def textureFactory(self) -> QQuickTextureFactory:
-        return QQuickTextureFactory.textureFactoryForImage(self._image)
-
-    def errorString(self) -> str:
-        return self._error
-
-
-class OpdsCoverProvider(QQuickAsyncImageProvider):
-    """image://opds/<catalog id>/<key>: a catalog's cover, fetched with its client
-    (so with its sign-in when the cover is on the catalog's own origin)."""
-
-    def __init__(self, catalogs: CatalogController) -> None:
-        super().__init__()
-        self._catalogs = catalogs
-        self._pool = ThreadPoolExecutor(6, thread_name_prefix="avid-cover")
-
-    def requestImageResponse(self, id: str, requestedSize: QSize) -> QQuickImageResponse:
-        return _CoverResponse(self._pool, self._catalogs.cover_fetcher(id), requestedSize)
-
-
 # -- controller -------------------------------------------------------------------------
 
 
@@ -167,6 +118,7 @@ class CatalogController(QObject):
         secrets: Secrets | None = None,
         *,
         transport: httpx.BaseTransport | None = None,
+        cover_dir: Path | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -176,9 +128,11 @@ class CatalogController(QObject):
         self._transport = transport
         self._clients: dict[int, OpdsClient] = {}
         self._clients_lock = threading.Lock()
-        self._covers: dict[str, tuple[int, str]] = {}
-        self._cover_cache: OrderedDict[str, bytes] = OrderedDict()
-        self._cover_lock = threading.Lock()
+        self._cover_dir = cover_dir or (paths.cache_dir() / "opds-covers")
+        self._cover_dir.mkdir(parents=True, exist_ok=True)
+        self._cover_pool = ThreadPoolExecutor(4, thread_name_prefix="avid-cover")
+        self._cover_pending: set[str] = set()
+        self._cover_failed: set[str] = set()
         self._catalogs = CatalogListModel(self)
         self._nav = NavListModel(self)
         self._shelf = PublicationListModel(self)
@@ -312,39 +266,75 @@ class CatalogController(QObject):
         if old is not None:
             old.close()
 
-    def cover_source(self, catalog_id: int, url: str) -> str:
+    # Covers are fetched by Avid's own threads into a cache folder and shown as files.
+    # An image provider written in Python would run on Qt's image thread and can
+    # deadlock with the GUI thread over the GIL (it froze the catalog view once).
+
+    @staticmethod
+    def _cover_key(url: str) -> str:
+        return hashlib.sha1(url.encode()).hexdigest()[:24]
+
+    def _cover_file(self, key: str) -> Path | None:
+        return next(iter(self._cover_dir.glob(f"{key}.*")), None)
+
+    def _cover_fields(self, url: str) -> dict[str, str]:
         if not url or urlsplit(url).scheme not in ("http", "https"):
-            return ""
-        key = hashlib.sha1(url.encode()).hexdigest()[:20]
-        with self._cover_lock:
-            self._covers[key] = (catalog_id, url)
-        return f"image://opds/{catalog_id}/{key}"
+            return {"coverSource": "", "coverKey": "", "coverUrl": ""}
+        key = self._cover_key(url)
+        found = self._cover_file(key)
+        source = QUrl.fromLocalFile(str(found)).toString() if found else ""
+        return {"coverSource": source, "coverKey": key, "coverUrl": url}
 
-    def cover_fetcher(self, image_id: str) -> Callable[[], bytes] | None:
-        key = image_id.split("?", 1)[0].rsplit("/", 1)[-1]
-        with self._cover_lock:
-            entry = self._covers.get(key)
-            cached = self._cover_cache.get(key)
-            if cached is not None:
-                self._cover_cache.move_to_end(key)
-        if cached is not None:
-            return lambda: cached
-        if entry is None:
-            return None
-        catalog_id, url = entry
+    def _want_covers(self, catalog_id: int, rows: list[dict[str, Any]]) -> None:
+        """Fetch the covers these rows are missing; each one shows as it arrives."""
+        generation = self._generation
+        for row in rows:
+            key, url = row.get("coverKey", ""), row.get("coverUrl", "")
+            if (
+                not key
+                or row["coverSource"]
+                or key in self._cover_pending
+                or key in self._cover_failed
+            ):
+                continue
+            found = self._cover_file(key)  # saved since the row was made
+            if found is not None:
+                self._cover_done(key, found)
+                continue
+            self._cover_pending.add(key)
+            self._cover_pool.submit(self._fetch_cover, generation, catalog_id, key, url)
 
-        def fetch() -> bytes:
+    def _fetch_cover(self, generation: int, catalog_id: int, key: str, url: str) -> None:
+        if generation != self._generation:  # a page already left: not a failure
+            self.jobs.on_gui(lambda: self._cover_pending.discard(key))
+            return
+        path: Path | None = None
+        try:
             client = self.client(catalog_id)
-            if client is None:
-                raise OpdsError("format", "catalog removed")
-            data = client.image(url)
-            with self._cover_lock:
-                self._cover_cache[key] = data
-                while len(self._cover_cache) > 300:
-                    self._cover_cache.popitem(last=False)
-            return data
+            data = client.image(url) if client else b""
+            path = self._store_cover(key, data)
+        except Exception as exc:  # the generated cover stays
+            log.debug("cover %s: %s", loggable(url), exc)
+        self.jobs.on_gui(lambda: self._cover_done(key, path))
 
-        return fetch
+    def _store_cover(self, key: str, data: bytes) -> Path | None:
+        kind = _image_kind(data)
+        if not kind:
+            return None
+        path = self._cover_dir / f"{key}.{kind}"
+        partial = path.with_suffix(".part")
+        partial.write_bytes(data)
+        partial.replace(path)
+        return path
+
+    def _cover_done(self, key: str, path: Path | None) -> None:
+        self._cover_pending.discard(key)
+        if path is None:
+            self._cover_failed.add(key)
+            return
+        source = QUrl.fromLocalFile(str(path)).toString()
+        self._pubs.update_where("coverKey", key, coverSource=source)
+        self._shelf.update_where("coverKey", key, coverSource=source)
 
     # -- catalog list --------------------------------------------------------------------
 
@@ -590,6 +580,7 @@ class CatalogController(QObject):
             self._loading_more = False
             seen = {r["pubId"] for r in self._pubs.rows}
             self._pubs.set_rows([*self._pubs.rows, *(r for r in rows if r["pubId"] not in seen)])
+            self._want_covers(catalog_id, rows)
             top.pages_loaded += 1
             top.next_url = feed.next_url if feed.next_url != url else ""
             self.pageChanged.emit()
@@ -633,50 +624,85 @@ class CatalogController(QObject):
         catalog_id = browse.catalog_id
         at_root = len(browse.stack) == 1
 
+        started = time.monotonic()
+        log.info("load %s", loggable(top.url))
+
         def fetch():
             feed = client.feed(top.url, fresh=fresh)
             index = LibraryIndex.build(self.db)
-            shelf_title, shelf_href, shelf_pubs = "", "", []
-            if at_root and feed.kind == "navigation":
-                shelf_title, shelf_href, shelf_pubs = self._find_shelf(client, feed)
-            return (
-                feed,
-                self._pub_rows(catalog_id, feed.publications, index),
-                (
-                    shelf_title,
-                    shelf_href,
-                    self._pub_rows(catalog_id, shelf_pubs[:SHELF_SIZE], index),
-                ),
-            )
+            return feed, self._pub_rows(catalog_id, feed.publications, index)
 
         def done(result) -> None:
             if generation != self._generation or self._browse is not browse:
+                log.info("load %s finished after the view moved on", loggable(top.url))
                 return
-            feed, rows, (shelf_title, shelf_href, shelf_rows) = result
-            top.feed = feed
-            top.next_url = feed.next_url
-            top.pages_loaded = 1
-            if not top.title or (at_root and not top.query):
-                top.title = top.title or feed.title
-            self._loading = False
-            self._nav.set_rows(self._nav_rows(feed.navigation))
-            self._pubs.set_rows(rows)
-            self._facets.set_rows(
-                {
-                    "group": f.group,
-                    "title": f.title,
-                    "href": f.href,
-                    "active": f.active,
-                    "countText": f"{f.count:,}" if f.count is not None else "",
-                }
-                for f in feed.facets
+            try:
+                self._show(top, at_root, catalog_id, *result)
+            except Exception as exc:  # never leave the page on "Loading…"
+                log.exception("showing %s failed", loggable(top.url))
+                self._fail("format", _sentence(f"couldn't show this page ({exc})"))
+                return
+            log.info("load %s done in %.2fs", loggable(top.url), time.monotonic() - started)
+            if at_root and result[0].kind == "navigation":
+                self._load_shelf(generation, client, catalog_id, result[0])
+
+        def failed(exc: BaseException) -> None:
+            log.info("load %s failed: %s", loggable(top.url), exc)
+            self._failed(generation, exc)
+
+        self.jobs.submit(fetch, done, failed)
+
+    def _show(
+        self, top: _Page, at_root: bool, catalog_id: int, feed: Feed, rows: list[dict[str, Any]]
+    ) -> None:
+        top.feed = feed
+        top.next_url = feed.next_url
+        top.pages_loaded = 1
+        if not top.title or (at_root and not top.query):
+            top.title = top.title or feed.title
+        self._loading = False
+        self._nav.set_rows(self._nav_rows(feed.navigation))
+        self._pubs.set_rows(rows)
+        self._want_covers(catalog_id, rows)
+        self._facets.set_rows(
+            {
+                "group": f.group,
+                "title": f.title,
+                "href": f.href,
+                "active": f.active,
+                "countText": f"{f.count:,}" if f.count is not None else "",
+            }
+            for f in feed.facets
+        )
+        self._shelf_title = self._shelf_href = ""
+        self._shelf.set_rows([])
+        self._mark(catalog_id, "ok", version=feed.version_label)
+        self.pageChanged.emit()
+
+    def _load_shelf(self, generation: int, client: OpdsClient, catalog_id: int, feed: Feed) -> None:
+        """The NEWEST shelf loads after the page is shown, so a slow or large "newest"
+        feed never holds up the catalog's sections."""
+
+        def fetch():
+            title, href, pubs = self._find_shelf(client, feed)
+            return (
+                title,
+                href,
+                self._pub_rows(catalog_id, pubs[:SHELF_SIZE], LibraryIndex.build(self.db)),
             )
-            self._shelf_title, self._shelf_href = shelf_title, shelf_href
-            self._shelf.set_rows(shelf_rows)
-            self._mark(catalog_id, "ok", version=feed.version_label)
+
+        def done(result) -> None:
+            if generation != self._generation:
+                return
+            self._shelf_title, self._shelf_href, rows = result
+            self._shelf.set_rows(rows)
+            self._want_covers(catalog_id, rows)
             self.pageChanged.emit()
 
-        self.jobs.submit(fetch, done, lambda exc: self._failed(generation, exc))
+        def failed(exc: BaseException) -> None:
+            log.info("shelf for %s failed: %s", loggable(feed.url), exc)
+
+        self.jobs.submit(fetch, done, failed)
 
     def _find_shelf(self, client: OpdsClient, feed: Feed) -> tuple[str, str, list[Publication]]:
         """The NEWEST shelf (frame 11): an OPDS 2 group of publications, or the feed
@@ -765,7 +791,7 @@ class CatalogController(QObject):
                     "pubId": pub.id or f"{catalog_id}:{i}:{pub.title}",
                     "title": pub.title,
                     "authors": ", ".join(pub.authors),
-                    "coverSource": self.cover_source(catalog_id, pub.thumb_url or pub.cover_url),
+                    **self._cover_fields(pub.thumb_url or pub.cover_url),
                     "paletteIndex": palette_index(pub.title),
                     "action": action,
                     "formatText": " · ".join(x for x in (fmt, size_text(o.size)) if x),
@@ -778,11 +804,26 @@ class CatalogController(QObject):
         return rows
 
     def shutdown(self) -> None:
+        self._generation += 1
+        self._cover_pool.shutdown(wait=False, cancel_futures=True)
         with self._clients_lock:
             clients = list(self._clients.values())
             self._clients.clear()
         for c in clients:
             c.close()
+
+
+def _image_kind(data: bytes) -> str:
+    """The file extension for image bytes, or "" when they are not a known image."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    return ""
 
 
 def _sentence(text: str) -> str:
