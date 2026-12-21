@@ -401,6 +401,8 @@ Rectangle {
                 id: area
 
                 width: parent.width
+                // The bare template doesn't size itself to its text.
+                implicitHeight: Math.max(contentHeight, font.pixelSize * 1.4) + topPadding + bottomPadding
                 padding: Theme.space3
                 wrapMode: TextEdit.Wrap
                 font: Theme.fontUiBody

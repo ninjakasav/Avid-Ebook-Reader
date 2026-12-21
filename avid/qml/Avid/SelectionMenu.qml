@@ -63,7 +63,7 @@ Rectangle {
                 objectName: "swatch-" + modelData
                 width: 26
                 height: 26
-                anchors.verticalCenter: parent.verticalCenter
+                y: parent ? (parent.height - height) / 2 : 0
                 focusPolicy: Qt.TabFocus
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Highlight %1").arg(modelData)
@@ -111,7 +111,7 @@ Rectangle {
                 required property var modelData
 
                 objectName: "menu-" + modelData.name
-                anchors.verticalCenter: parent.verticalCenter
+                y: parent ? (parent.height - height) / 2 : 0
                 visible: modelData.shown
                 leftPadding: Theme.space1
                 rightPadding: Theme.space1
