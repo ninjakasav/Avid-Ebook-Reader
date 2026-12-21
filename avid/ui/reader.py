@@ -185,13 +185,15 @@ CHROME = {"window": "#1B1B1B", "chrome": "#8C8C8C", "accent": "#D9A03C"}
 # then OpenDyslexic, whose letter shapes are weighted for readers with dyslexia.
 FONT_FAMILIES = (
     ("book", "Book's fonts"),
-    ("Merriweather", "Merriweather"),
+    ("Avid Serif", "Avid Serif"),  # cut from Merriweather (see make_font_instances.py)
     ("Literata", "Literata"),
     ("EB Garamond", "EB Garamond"),
     ("Inter", "Inter"),
     ("Atkinson Hyperlegible", "Atkinson Hyperlegible"),
     ("OpenDyslexic", "OpenDyslexic"),
 )
+# Settings saved before a family was renamed.
+RENAMED_FAMILIES = {"Merriweather": "Avid Serif"}
 DEFAULT_FONT = {
     "family": "book",
     "size": 16.5,
@@ -355,6 +357,7 @@ class ReaderController(QObject):
         self._chrome = dict(CHROME)
         self._font = dict(DEFAULT_FONT)
         family = db.get_setting("reader.font.family")
+        family = RENAMED_FAMILIES.get(family or "", family)
         if family in dict(FONT_FAMILIES):
             self._font["family"] = family
         self._font["size"] = self._float_setting("reader.font.size", DEFAULT_FONT["size"], 10, 40)

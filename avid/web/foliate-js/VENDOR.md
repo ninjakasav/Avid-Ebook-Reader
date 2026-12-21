@@ -3,6 +3,8 @@
 - Source: https://github.com/johnfactotum/foliate-js
 - Commit: 78914aef4466eb960965702401634c2cb348e9b1 (2026-05-01)
 - License: MIT (LICENSE in this folder)
+- Bundled by foliate-js: `vendor/zip.js` from zip.js (BSD-3-Clause, `vendor/LICENSE-zip.js.txt`)
+  and `vendor/fflate.js` from fflate (MIT, `vendor/LICENSE-fflate.txt`).
 
 Copied: the renderer and the EPUB, MOBI/AZW3, FB2 and CBZ readers (`view.js` and the
 modules it imports) and `vendor/zip.js`, `vendor/fflate.js`. All unchanged except:

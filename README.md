@@ -1,10 +1,95 @@
 # Avid
 
-A desktop e-reader for local ebook libraries and OPDS catalogs, built with Python, PySide6 and Qt Quick.
+A desktop e-reader for the ebooks you keep in folders and the OPDS catalogs you read from.
+Avid indexes your folders without moving or changing a file, opens EPUB, KEPUB, MOBI,
+AZW3, FB2 and CBZ, and keeps your highlights and notes in a sidebar that can sync to a
+note server.
 
-See [PLAN.md](PLAN.md) for the implementation plan.
+![The library in dark mode](docs/screenshots/library-dark.png)
 
-## Build and run
+![Reading with highlights and the notes sidebar](docs/screenshots/reader-notes.png)
+
+## Features
+
+- **Libraries are folders.** Add as many as you like (a local folder, a second disk, a
+  NAS mount). Avid groups the formats of one book together, shows shelves from folders,
+  series or genres, searches titles, series and authors, and can watch a folder for changes.
+- **A reader that stays out of the way.** Single-page, two-page or continuous layouts;
+  sixteen paper themes from sepia to OLED black; search in the book; reading fonts including Literata, EB Garamond, Atkinson
+  Hyperlegible and OpenDyslexic; bookmarks and a table of contents. Your place survives
+  renaming and moving files.
+- **Highlights and notes.** Select text to highlight it in one of four colours, add a
+  Markdown note, or write a note on any page. The notes sidebar (Ctrl+Shift+N) lists them
+  by chapter and takes you back to each one.
+- **Note sync with Blinko.** Each book's highlights and notes become one readable Markdown
+  note on your [Blinko](https://github.com/blinko-space/blinko) server; edits on either side
+  merge. The sync layer is pluggable, so other note services can follow.
+- **KOReader sync.** Share your reading position with KOReader through a KOReader sync
+  server.
+- **OPDS catalogs.** Browse OPDS 1.2 and 2.0 catalogs, search them, and download books
+  straight into a library.
+- **Your look.** Light, dark and OLED modes, or follow the system, with a choice of
+  accent colour.
+- **Keyboard first.** Every control is reachable with Tab, with visible focus and screen
+  reader names.
+
+## Install
+
+### Flatpak (recommended)
+
+Download `Avid-<version>.flatpak` from the
+[latest release](https://github.com/ninjakasav/Avid-Ebook-Reader/releases/latest), then:
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+```
+
+```bash
+flatpak install --user Avid-0.1.0.flatpak
+```
+
+```bash
+flatpak run io.github.ninjakasav.Avid
+```
+
+The first install also fetches the KDE runtime and the PySide6 base from Flathub
+(about 700 MB). Avid then appears in your applications menu.
+
+### From source
+
+Needs Python 3.13 and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/ninjakasav/Avid-Ebook-Reader.git
+```
+
+```bash
+cd Avid-Ebook-Reader && ./build.sh setup && ./build.sh run
+```
+
+## Setting up sync
+
+Both are optional and live in **Settings** (Ctrl+, or the sliders button at the bottom
+of the sidebar).
+
+- **KOReader sync:** enter your sync server (the default is KOReader's public server), a
+  user name and password, and choose **Sign in** or **Register**. Positions match between
+  devices that have the same EPUB file.
+- **Notes sync (Blinko):** in Blinko, create an access token in its settings. In Avid,
+  enter your Blinko server's address and the token and choose **Connect**. Each book's
+  note is tagged `#avid/books` (you can change the tag). A book gets a note on the server
+  once it has a highlight or note.
+
+Passwords and tokens are stored in your desktop's keyring, never in Avid's database.
+
+## Data and privacy
+
+Avid keeps its database in `$XDG_DATA_HOME/avid` and covers in `$XDG_CACHE_HOME/avid`
+(inside `~/.var/app/io.github.ninjakasav.Avid/` for the Flatpak). It talks to the network
+only for the catalogs and sync servers you add. Books open in a sandboxed web view that
+can't run their scripts or reach the network.
+
+## Development
 
 `build.sh` covers the everyday tasks; `./build.sh` alone lists them.
 
@@ -17,69 +102,31 @@ See [PLAN.md](PLAN.md) for the implementation plan.
 ./build.sh appimage   # build/Avid-<version>-<arch>.AppImage
 ```
 
-The same by hand:
+Set `AVID_DATA_DIR` and `AVID_CACHE_DIR` to run against other folders, and
+`AVID_KEYRING=memory` to keep test runs out of your keyring.
 
-```bash
-uv venv .venv
-uv pip install -e ".[dev]"
-.venv/bin/python -m avid            # the app
-.venv/bin/python -m avid --gallery  # component gallery
-```
+- **Architecture and plans:** [PLAN.md](PLAN.md) describes the design, the data model and
+  each milestone, with what was built.
+- **Packaging:** `packaging/` holds the desktop entry, AppStream metadata, icon, the
+  Flatpak manifest (KDE 6.11 runtime with the PySide6 BaseApp) and the AppImage script.
+  Python dependencies for the Flatpak are pinned in `packaging/flatpak/python3-deps.json`;
+  regenerate it with `.venv/bin/python tools/flatpak_deps.py` after changing them.
+  `tools/flatpak_test.sh` runs the tests inside the installed Flatpak.
+- **Design tokens:** `avid/qml/Avid/DesignTokens.qml` is generated from the design file
+  with `tools/export_tokens.py`; don't edit it by hand.
+- **Fonts:** `tools/make_font_instances.py` cuts the static Inter and Avid Serif weights
+  from the variable fonts in `tools/fonts-src/`.
+- **Screenshots:** `tools/screenshot.py --demo library -o shot.png` renders the app on a
+  demo library.
 
-Avid keeps its database in `$XDG_DATA_HOME/avid` and covers in `$XDG_CACHE_HOME/avid`.
-Set `AVID_DATA_DIR` and `AVID_CACHE_DIR` to use other folders.
+Continuous integration runs the checks on every push and pull request; pushing a tag
+`v<version>` builds the Flatpak bundle and publishes a GitHub release.
 
-PySide6 comes from the PyPI wheels (about 700 MB), so every machine and the Flatpak build use the same Qt.
+## License
 
-## Packages
+Avid is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License](LICENSE), version 3 or (at your option) any later version.
 
-The app id is `io.github.ninjakasav.Avid` (`packaging/`: desktop entry, AppStream metadata, icon).
-
-- **Flatpak** (main target): `packaging/flatpak/io.github.ninjakasav.Avid.yml`, on the KDE 6.11
-  runtime with the PySide6 BaseApp. Other Python packages are pinned wheels in
-  `python3-deps.json`; regenerate it with `.venv/bin/python tools/flatpak_deps.py` after
-  changing dependencies.
-
-  ```bash
-  flatpak-builder --user --install --force-clean build/flatpak packaging/flatpak/io.github.ninjakasav.Avid.yml
-  flatpak run io.github.ninjakasav.Avid
-  ```
-
-  `tools/flatpak_test.sh` runs the test suite inside the installed Flatpak.
-
-- **AppImage** (fallback): `packaging/appimage/build.sh` bundles a standalone CPython and
-  the PyPI wheels into `build/Avid-<version>-<arch>.AppImage`.
-
-## Checks
-
-```bash
-.venv/bin/pytest
-.venv/bin/ruff check . && .venv/bin/ruff format --check .
-.venv/bin/pyright
-tools/qmllint.sh
-```
-
-## Screenshots and benchmarks
-
-```bash
-# Render a state from a demo data set (built under build/demo) to compare with the design
-.venv/bin/python tools/screenshot.py --demo library -o screenshots/library.png
-.venv/bin/python tools/screenshot.py --demo offline -o screenshots/offline.png
-.venv/bin/python tools/screenshot.py --add-dialog -o screenshots/add.png
-
-# Scan a generated 5,000-book library (budget: 60 s cold, 5 s warm)
-.venv/bin/python tools/bench_scan.py
-```
-
-## Design tokens
-
-`avid/qml/Avid/DesignTokens.qml` is generated from the design file (`Theme.qml` derives
-from it and applies the appearance mode and accent). Do not edit it by hand:
-
-```bash
-.venv/bin/python tools/export_tokens.py ../Designs/Avid.figcraft
-```
-
-## Fonts
-
-Inter and Merriweather are bundled under the SIL Open Font License; see `avid/assets/fonts/`.
+It builds on foliate-js (MIT), Qt and PySide6 (LGPLv3), and fonts under the SIL Open Font
+License, among others; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Avid Serif is
+a modified version of Merriweather and is not endorsed by its authors.

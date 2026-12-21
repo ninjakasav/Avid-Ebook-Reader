@@ -411,7 +411,7 @@ Item {
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: "Aa"
-                                                    font.family: "Merriweather"
+                                                    font.family: "Avid Serif"
                                                     font.pixelSize: 15
                                                     color: swatch.modelData.ink
                                                 }

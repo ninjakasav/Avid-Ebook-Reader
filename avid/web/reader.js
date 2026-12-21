@@ -55,9 +55,9 @@ const fail = message => {
 // -- styles injected into each book document -------------------------------------------
 
 const fontFaces = () => [
-    ['Merriweather', 'Merriweather-Regular.ttf', 400, 'normal'],
-    ['Merriweather', 'Merriweather-Bold.ttf', 700, 'normal'],
-    ['Merriweather', 'Merriweather-Italic.ttf', 400, 'italic'],
+    ['Avid Serif', 'AvidSerif-Regular.ttf', 400, 'normal'],
+    ['Avid Serif', 'AvidSerif-Bold.ttf', 700, 'normal'],
+    ['Avid Serif', 'AvidSerif-Italic.ttf', 400, 'italic'],
     ['Inter', 'Inter-Regular.ttf', 400, 'normal'],
     ['Inter', 'Inter-Medium.ttf', 500, 'normal'],
     ['Inter', 'Inter-SemiBold.ttf', 600, 'normal'],

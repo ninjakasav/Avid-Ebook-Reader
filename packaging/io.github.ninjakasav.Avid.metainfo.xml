@@ -20,11 +20,15 @@
         including OpenDyslexic and Atkinson Hyperlegible</li>
       <li>Browse OPDS 1.2 and 2.0 catalogs and download books into a library</li>
       <li>Reading progress and bookmarks that survive renaming and moving files</li>
+      <li>Highlights and Markdown notes in a sidebar, synced to a Blinko note server</li>
+      <li>Reading position synced with KOReader through a KOReader sync server</li>
+      <li>Light, dark and OLED modes with a choice of accent colour</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.ninjakasav.Avid.desktop</launchable>
-  <url type="homepage">https://github.com/ninjakasav/avid-ebook-reader</url>
-  <url type="vcs-browser">https://github.com/ninjakasav/avid-ebook-reader</url>
+  <url type="homepage">https://github.com/ninjakasav/Avid-Ebook-Reader</url>
+  <url type="vcs-browser">https://github.com/ninjakasav/Avid-Ebook-Reader</url>
+  <url type="bugtracker">https://github.com/ninjakasav/Avid-Ebook-Reader/issues</url>
   <content_rating type="oars-1.1"/>
   <requires>
     <display_length compare="ge">960</display_length>
@@ -38,9 +42,17 @@
     <category>Viewer</category>
   </categories>
   <releases>
-    <release version="0.1.0" date="2026-12-20">
+    <release version="0.1.0" date="2026-12-21">
       <description>
-        <p>First release: libraries, the reader, OPDS catalogs and downloads.</p>
+        <p>First public release.</p>
+        <ul>
+          <li>Folder libraries with grouping, shelves, search and watching</li>
+          <li>Reader for EPUB, KEPUB, MOBI, AZW3, FB2 and CBZ</li>
+          <li>OPDS catalogs and downloads</li>
+          <li>KOReader progress sync</li>
+          <li>Appearance modes and accent colours</li>
+          <li>Highlights and notes, with Blinko sync</li>
+        </ul>
       </description>
     </release>
   </releases>

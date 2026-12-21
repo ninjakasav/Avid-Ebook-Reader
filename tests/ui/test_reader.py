@@ -278,7 +278,8 @@ def test_every_font_choice_is_bundled_with_its_license():
     covered = {family for family, _ in faces}
     for value, _label in FONT_FAMILIES[1:]:
         assert value in covered, value
-        assert list(FONTS_DIR.glob(f"OFL-{value.replace(' ', '')}.txt")), value
+        source = {"Avid Serif": "Merriweather"}.get(value, value)  # cut from Merriweather
+        assert list(FONTS_DIR.glob(f"OFL-{source.replace(' ', '')}.txt")), value
 
 
 def test_bundled_fonts_load_in_qt(qapp):
