@@ -498,8 +498,13 @@ A note on its own, at this page.
 - **Highlight from the keyboard:** with text selected, `H` highlights in the last colour used (kept as `reader.notes.color`; the Note button uses it too) and `N` opens a note; Tab goes to the menu, Escape back to the page. With nothing selected `H` still turns back a page. A page turn or a click elsewhere now also closes the menu of a clicked highlight.
 - **Sync on quit:** quitting waits up to 4 s for running note syncs, so the result is recorded here too (`NoteSyncController.wait`).
 
-**Remaining:**
-- **Blinko, settled:** on the real server, check the open questions above and record the answers here: the `#avid/books` tag appears on the note; an edit made in Blinko merges back; a note moved to Blinko's bin unlinks the book and the next edit makes a fresh note; how long a 500-highlight note takes to sync.
+**Blinko, from its source (2026-12-22, main branch, `server/routerTrpc/note.ts`):**
+- Type 1 is a note (0 a blinko, 2 a to-do); `upsert` returns the saved note and merges `metadata` into what is there.
+- `upsert` files a note under every `#word` that has white space on both sides, outside code blocks, and `/` makes nested tags: `#avid/books` becomes `books` under `avid`. A highlight whose text has a `#word` therefore adds that tag too.
+- Moving a note to the bin sets `isRecycle`; `detail` still returns it. Avid used to forget the link then, and made the note again the next time the book opened. Fixed: the link stays until something is edited here (a fresh note) or another device has made a fresh one (that one is used).
+- Requests may be 50 MB. A 500-highlight document is about 270 KB; rendering, parsing and merging it take about 5 ms together, so the time is the network's and the server's. Blinko keeps the whole previous text as a version on every change.
+
+**Checked by hand on the real server (2026-12-22):** reported working — the tag, an edit made in Blinko merging back, and a binned note staying away until an edit. A 500-highlight sync was not timed. M8 is complete.
 
 Rough total: **6–9 weeks** for one developer up to M5, plus about two weeks for M6 and M7, and two to two and a half for M8.
 

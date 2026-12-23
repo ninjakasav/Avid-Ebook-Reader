@@ -327,3 +327,48 @@ def test_exporting_notes(app, tmp_path):
 def test_export_file_names_are_safe():
     assert notes_file_name("AC/DC: Live?") == "AC DC Live - Notes.md"
     assert notes_file_name("...") == "Book - Notes.md"
+
+
+def test_a_note_in_the_bin_stays_there_until_an_edit(app, qtbot, blinko):
+    connect(app, qtbot)
+    reader, notes = open_dune(app)
+    notes.addNote("First.")
+    notes.syncNow()
+    synced(qtbot, notes)
+    (old,) = blinko.notes.values()
+    old["isRecycle"] = True
+
+    # Syncing and opening the book again bring nothing back…
+    notes.syncNow()
+    synced(qtbot, notes)
+    reader.close()
+    reader, notes = open_dune(app)
+    synced(qtbot, notes)
+    assert len(blinko.notes) == 1 and old["isRecycle"]
+    assert [r["body"] for r in rows(notes)] == ["First."]  # and lose nothing here
+
+    # …an edit makes a fresh note with everything in it.
+    notes.addNote("Second.")
+    notes.syncNow()
+    synced(qtbot, notes)
+    fresh = [n for n in blinko.notes.values() if not n.get("isRecycle")]
+    assert len(blinko.notes) == 2 and len(fresh) == 1
+    assert "First." in fresh[0]["content"] and "Second." in fresh[0]["content"]
+    assert "Second." not in old["content"]
+
+
+def test_after_the_bin_another_device_s_fresh_note_is_taken_up(app, qtbot, blinko):
+    connect(app, qtbot)
+    reader, notes = open_dune(app)
+    notes.addNote("First.")
+    notes.syncNow()
+    synced(qtbot, notes)
+    (old,) = blinko.notes.values()
+    old["isRecycle"] = True
+    fresh = old["content"].replace("First.", "First, edited elsewhere.")
+    blinko.notes[7] = {"id": 7, "isRecycle": False, "isArchived": False, "content": fresh}
+    notes.syncNow()
+    synced(qtbot, notes)
+    link = notes.store.link(reader.bookId)
+    assert link is not None and link.remote_id == "7" and len(blinko.notes) == 2
+    assert "edited elsewhere" in rows(notes)[0]["body"]
