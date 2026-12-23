@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-22
 
 - **Export notes:** save a book's highlights and notes as Markdown or plain text, from the
   book's menu or the notes sidebar.
