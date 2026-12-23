@@ -46,7 +46,7 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 ```
 
 ```bash
-flatpak install --user Avid-0.1.0.flatpak
+flatpak install --user Avid-0.2.0.flatpak
 ```
 
 ```bash
