@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A book's note moved to Blinko's bin stays there until you edit that book's notes in Avid.
+  Before, opening the book made the note again.
+
 ## 0.2.0 — 2026-12-22
 
 - **Export notes:** save a book's highlights and notes as Markdown or plain text, from the

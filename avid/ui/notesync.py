@@ -49,6 +49,7 @@ class _Result:
     updated_at: str = ""
     base: str = ""
     unlink: bool = False
+    keep_link: bool = False  # leave the link as it is
 
 
 class NoteSyncController(QObject):
@@ -234,8 +235,10 @@ class NoteSyncController(QObject):
                 gone = link is not None and (remote is None or remote.trashed)
                 if remote is not None and remote.trashed:
                     remote = None
-                if remote is None and not gone:
+                if remote is None:
+                    # Not synced yet, or another device made a fresh one since.
                     remote = client.find(key)
+                    gone = gone and remote is None
                 base = (
                     parse(link.base).annotations
                     if link and remote and remote.id == link.remote_id
@@ -251,8 +254,9 @@ class NoteSyncController(QObject):
                     # Nothing to keep anywhere: don't make an empty note.
                     return _Result([], result.changed_local, unlink=True)
                 if gone and not result.changed_remote:
-                    # Deleted on the server and nothing new here: leave it deleted.
-                    return _Result(result.annotations, result.changed_local, unlink=True)
+                    # Deleted on the server and nothing new here: leave it deleted. The
+                    # link stays, or the next sync would take the book for a new one.
+                    return _Result(result.annotations, result.changed_local, keep_link=True)
                 content = render(book.title, book.authors, result.annotations, key, tag)
                 if remote is not None and remote.content.strip() == content.strip():
                     note = remote
@@ -283,7 +287,7 @@ class NoteSyncController(QObject):
                 self._again.add(book.id)
             if result.unlink:
                 self.store.clear_link(book.id)
-            else:
+            elif not result.keep_link:
                 self.store.set_link(
                     book.id, service, result.remote_id, result.updated_at, result.base
                 )
