@@ -20,7 +20,8 @@ note server.
   renaming and moving files.
 - **Highlights and notes.** Select text to highlight it in one of four colours, add a
   Markdown note, or write a note on any page. The notes sidebar (Ctrl+Shift+N) lists them
-  by chapter and takes you back to each one.
+  by chapter and takes you back to each one, and exports them as Markdown or plain text.
+  With text selected, H highlights it and N adds a note.
 - **Note sync with Blinko.** Each book's highlights and notes become one readable Markdown
   note on your [Blinko](https://github.com/blinko-space/blinko) server; edits on either side
   merge. The sync layer is pluggable, so other note services can follow.

@@ -146,6 +146,8 @@ class BookListModel(DictListModel):
         "series",
         "seriesIndex",
         "language",
+        "highlights",
+        "notes",
     )
 
 

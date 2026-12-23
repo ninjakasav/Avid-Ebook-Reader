@@ -4,8 +4,9 @@ import json
 import os
 from pathlib import Path
 
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt
 from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QTest
 
 from tests.ui.test_reader_page import PARAGRAPH, open_book, window  # noqa: F401
 
@@ -123,3 +124,137 @@ def test_typed_notes_show_in_the_theme_s_text_colour(qtbot, window):  # noqa: F8
         padding = area.property("topPadding") + area.property("bottomPadding")
         # Room for the text inside the padding: a template TextArea doesn't size itself.
         assert area.height() >= area.property("contentHeight") + padding
+
+
+KEY_JS = """
+(() => {
+    const { doc } = document.querySelector('foliate-view').renderer.getContents()[0]
+    const event = new KeyboardEvent('keydown', { key: 'KEY', bubbles: true, cancelable: true })
+    doc.body.dispatchEvent(event)
+    document.title = 'pressed ' + event.defaultPrevented
+})()
+"""
+
+# Records every animation started on an overlay drawing, and what is drawn right now.
+WATCH_JS = """
+(() => {
+    window.flashes = []
+    const animate = Element.prototype.animate
+    SVGElement.prototype.animate = function (frames, options) {
+        window.flashes.push({ iterations: options.iterations,
+                              stroke: this.getAttribute('stroke'),
+                              boxes: this.childElementCount })
+        return animate.call(this, frames, options)
+    }
+    document.title = 'watching'
+})()
+"""
+FLASHES_JS = """
+(() => {
+    const { overlayer } = document.querySelector('foliate-view').renderer.getContents()[0]
+    document.title = JSON.stringify({
+        flashes: window.flashes,
+        groups: overlayer.element.querySelectorAll('g').length,
+    })
+})()
+"""
+
+
+def test_highlighting_from_the_keyboard(qtbot, window):  # noqa: F811
+    controller, win = window(("Keys", BODY))
+    reader, _ = open_book(qtbot, controller, "Keys")
+    notes = reader.notesController
+    qtbot.wait(300)
+
+    def select():
+        run(qtbot, win, SELECT_JS, lambda t: t == "selected")
+        qtbot.waitUntil(lambda: notes.menu.get("kind") == "selection", timeout=5000)
+
+    def press(key):
+        script = KEY_JS.replace("KEY", key)
+        assert run(qtbot, win, script, lambda t: t.startswith("pressed")) == "pressed true"
+
+    # Tab goes from the page to the menu's first colour, Escape back to the page.
+    select()
+    press("Tab")
+    qtbot.waitUntil(
+        lambda: (
+            (item := win.activeFocusItem()) is not None and item.objectName() == "swatch-yellow"
+        ),
+        timeout=3000,
+    )
+    shots = os.environ.get("SHOTS")
+    if shots:
+        Path(shots).mkdir(parents=True, exist_ok=True)
+        qtbot.wait(300)
+        win.grabWindow().save(str(Path(shots) / "selection-menu-tab.png"))
+    QTest.keyClick(win, Qt.Key.Key_Escape)
+    qtbot.waitUntil(lambda: notes.menu == {}, timeout=3000)
+    assert reader.active
+    view = find(win, "readerWebView")
+    qtbot.waitUntil(lambda: view.property("activeFocus"), timeout=3000)
+
+    page = reader.page
+    select()
+    press("h")
+    qtbot.waitUntil(lambda: notes.highlightCount == 1, timeout=3000)
+    assert reader.page == page  # H turned no page…
+    press("l")
+    qtbot.waitUntil(lambda: reader.page > page, timeout=5000)
+    press("h")  # …and with nothing selected it does again
+    qtbot.waitUntil(lambda: reader.page == page, timeout=5000)
+
+    select()
+    press("n")
+    qtbot.waitUntil(lambda: notes.open, timeout=3000)
+    qtbot.wait(500)
+    focused = win.activeFocusItem()
+    assert focused is not None and focused.metaObject().className().startswith("QQuickTextArea")
+
+
+def test_going_to_a_note_flashes_its_place(qtbot, window):  # noqa: F811
+    controller, win = window(("Flash", BODY))
+    reader, _ = open_book(qtbot, controller, "Flash")
+    notes = reader.notesController
+    qtbot.wait(300)
+    run(qtbot, win, SELECT_JS, lambda t: t == "selected")
+    qtbot.waitUntil(lambda: notes.menu.get("kind") == "selection", timeout=5000)
+    mark = notes.highlight("green")
+    page = reader.page
+    note = notes.addNote("A page note.")
+    run(qtbot, win, WATCH_JS)
+    reader.next()
+    qtbot.waitUntil(lambda: reader.page > page, timeout=5000)
+
+    qtbot.wait(300)  # the turn has finished: foliate ignores moves during one
+    notes.goTo(mark)
+    qtbot.waitUntil(lambda: reader.page == page, timeout=5000)
+    seen = json.loads(run(qtbot, win, FLASHES_JS, lambda t: '"iterations":2' in t))
+    assert len(seen["flashes"]) == 1 and seen["flashes"][0]["boxes"] >= 1
+
+    notes.goTo(note)
+    seen = json.loads(run(qtbot, win, FLASHES_JS, lambda t: '"stroke":"#' in t))
+    assert len(seen["flashes"]) == 2 and seen["groups"] == 2
+    assert seen["flashes"][1]["stroke"] and seen["flashes"][1]["boxes"] == 1
+    shots = os.environ.get("SHOTS")
+    if shots:
+        Path(shots).mkdir(parents=True, exist_ok=True)
+        qtbot.wait(850)
+        win.grabWindow().save(str(Path(shots) / "note-flash.png"))
+    # The outline goes, the highlight stays.
+    qtbot.wait(1600)
+    run(qtbot, win, FLASHES_JS, lambda t: '"groups":1' in t)
+
+
+def test_a_page_turn_closes_the_highlight_menu(qtbot, window):  # noqa: F811
+    controller, win = window(("Turn", BODY))
+    reader, _ = open_book(qtbot, controller, "Turn")
+    notes = reader.notesController
+    qtbot.wait(300)
+    run(qtbot, win, SELECT_JS, lambda t: t == "selected")
+    qtbot.waitUntil(lambda: notes.menu.get("kind") == "selection", timeout=5000)
+    notes.highlight("blue")
+    run(qtbot, win, DRAWN_JS.replace("CLICK", "true"), lambda t: '"groups":1' in t)
+    qtbot.waitUntil(lambda: notes.menu.get("kind") == "highlight", timeout=5000)
+    reader.next()
+    qtbot.waitUntil(lambda: notes.menu == {}, timeout=5000)

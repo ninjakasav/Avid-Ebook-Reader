@@ -7,7 +7,7 @@ import QtQuick.Templates as T
 // Design frame 14, "Selection menu": over a text selection, the four highlight colours,
 // Note and Copy; over a highlight that was clicked, the same with its colour ringed and
 // Delete. Placed above the text, or below it when there is no room above.
-Rectangle {
+FocusScope {
     id: root
 
     required property var notes
@@ -19,15 +19,33 @@ Rectangle {
         yellow: "#E8C34A", green: "#7FBF6A", blue: "#6FA8DC", pink: "#E08AB0"
     })
 
+    // Tab in the page: the keyboard goes to the first colour.
+    function focusFirst() {
+        const first = swatchRepeater.itemAt(0)
+        if (first)
+            first.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    signal finished  // it closed while it had the keyboard
+
+    property bool hadFocus: false
+
+    onActiveFocusChanged: {
+        if (activeFocus)
+            hadFocus = true
+        else if (visible)
+            hadFocus = false   // tabbed away, not closed
+    }
+    onVisibleChanged: {
+        if (!visible && hadFocus)
+            finished()
+        hadFocus = false
+    }
+
     objectName: "selectionMenu"
     visible: (menu.kind ?? "").length > 0
     width: row.implicitWidth + 2 * Theme.space3
     height: 44
-    radius: 6
-    color: Theme.bgSurfaceHover
-    border.width: 1
-    border.color: Theme.borderSubtle
-
     x: Math.round(Math.max(Theme.space2, Math.min(parent.width - width - Theme.space2,
                   (menu.x ?? 0) + (menu.width ?? 0) / 2 - width / 2)))
     y: {
@@ -38,11 +56,20 @@ Rectangle {
 
     RectangularShadow {
         anchors.fill: parent
-        z: -1
-        radius: parent.radius
+        radius: surface.radius
         blur: 18
         offset.y: 6
         color: "#66000000"
+    }
+
+    Rectangle {
+        id: surface
+
+        anchors.fill: parent
+        radius: 6
+        color: Theme.bgSurfaceHover
+        border.width: 1
+        border.color: Theme.borderSubtle
     }
 
     Row {
@@ -53,6 +80,8 @@ Rectangle {
         spacing: Theme.space2
 
         Repeater {
+            id: swatchRepeater
+
             model: root.notes.colors
 
             delegate: T.AbstractButton {

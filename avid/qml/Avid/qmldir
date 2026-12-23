@@ -54,3 +54,4 @@ AddCatalogDialog 1.0 AddCatalogDialog.qml
 SignInDialog 1.0 SignInDialog.qml
 SelectionMenu 1.0 SelectionMenu.qml
 NotesSidebar 1.0 NotesSidebar.qml
+ExportNotesDialog 1.0 ExportNotesDialog.qml

@@ -26,6 +26,8 @@ Item {
         bookMenu.workKey = book.workKey
         bookMenu.formats = book.formats
         bookMenu.formatOverride = book.formatOverride
+        bookMenu.highlights = book.highlights
+        bookMenu.notes = book.notes
         bookMenu.popup(card, x, y)
     }
 
@@ -218,7 +220,11 @@ Item {
             required paletteIndex
             required fraction
             required opened
+            required property int highlights
+            required property int notes
             required formatsText
+
+            noted: highlights + notes > 0
 
             available: !root.offline
             onMenuRequested: (x, y) => root.showBookMenu(card, x, y, card)
@@ -334,6 +340,7 @@ Item {
                         fraction: modelData.fraction
                         opened: modelData.opened
                         formatsText: modelData.formatsText
+                        noted: modelData.highlights + modelData.notes > 0
                         available: !root.offline
                         onMenuRequested: (x, y) => root.showBookMenu(groupedCard, x, y, groupedCard.modelData)
                         onActivated: root.app.openBook(groupedCard.modelData.bookId)
@@ -353,6 +360,18 @@ Item {
         property string workKey
         property var formats: []
         property string formatOverride
+        property int highlights: 0
+        property int notes: 0
+
+        // "3 highlights · 2 notes"
+        function noteCounts(): string {
+            const parts = []
+            if (highlights > 0)
+                parts.push(highlights === 1 ? qsTr("1 highlight") : qsTr("%1 highlights").arg(highlights))
+            if (notes > 0)
+                parts.push(notes === 1 ? qsTr("1 note") : qsTr("%1 notes").arg(notes))
+            return parts.join(" · ")
+        }
 
         function label(fmt: string): string {
             const choice = root.app.formatChoices.find(c => c.value === fmt)
@@ -364,6 +383,15 @@ Item {
             text: qsTr("Read")
             enabled: !root.offline
             onTriggered: root.app.openBook(bookMenu.bookId)
+        }
+
+        MenuItem {
+            objectName: "openNotes"
+            text: bookMenu.noteCounts()
+            visible: text.length > 0
+            height: visible ? implicitHeight : 0
+            enabled: !root.offline
+            onTriggered: root.app.openNotes(bookMenu.bookId)
         }
 
         MenuItem {
@@ -390,14 +418,26 @@ Item {
                 onTriggered: root.app.setBookFormat(bookMenu.workKey, modelData)
             }
 
-            onObjectAdded: (index, object) => bookMenu.insertItem(index + 3, object)
+            onObjectAdded: (index, object) => bookMenu.insertItem(index + 4, object)
             onObjectRemoved: (index, object) => bookMenu.removeItem(object)
+        }
+
+        MenuItem {
+            objectName: "exportNotes"
+            text: qsTr("Export notes…")
+            visible: bookMenu.highlights + bookMenu.notes > 0
+            height: visible ? implicitHeight : 0
+            onTriggered: exportDialog.ask(bookMenu.bookId)
         }
 
         MenuItem {
             text: qsTr("Show file in folder")
             onTriggered: root.app.showBookFile(bookMenu.bookId)
         }
+    }
+
+    ExportNotesDialog {
+        id: exportDialog
     }
 
     // A search that matched nothing.

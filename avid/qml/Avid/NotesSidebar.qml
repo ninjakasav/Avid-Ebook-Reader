@@ -13,6 +13,7 @@ Rectangle {
     property string editingUid: ""
 
     signal closeRequested
+    signal exportRequested
     signal navigated  // an entry was clicked: give the page its focus back
 
     readonly property var swatches: ({
@@ -62,6 +63,16 @@ Rectangle {
         font: Theme.fontUiSmall
         color: Theme.textMuted
         renderType: Text.NativeRendering
+    }
+
+    IconButton {
+        objectName: "notesExport"
+        x: parent.width - 2 * width - Theme.space3 - Theme.space1
+        y: 10
+        visible: root.notes.count > 0
+        iconName: "download"
+        toolTip: qsTr("Export notes…")
+        onClicked: root.exportRequested()
     }
 
     IconButton {

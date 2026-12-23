@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Export notes:** save a book's highlights and notes as Markdown or plain text, from the
+  book's menu or the notes sidebar.
+- **Notes in the library:** books with notes are marked, and a book's menu shows how many
+  highlights and notes it has and opens them.
+- **Keyboard highlighting:** with text selected, H highlights it, N adds a note and Tab goes
+  to the selection menu.
+- Going to an entry from the notes sidebar blinks its place on the page.
+- Quitting waits a few seconds for notes that are still syncing.
+- Turning the page closes the menu of a highlight that was clicked.
+
 ## 0.1.0 — 2026-12-21
 
 The first public release.

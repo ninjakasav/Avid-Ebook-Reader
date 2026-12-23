@@ -34,6 +34,7 @@ const state = {
     title: '',
     bookmarks: [],
     annotations: new Map(),  // cfi → { cfi, color }
+    menu: '',
     location: null,
     searching: null,
     opening: Promise.resolve(),
@@ -335,6 +336,10 @@ const visible = rect => rect.width > 0 && rect.height > 0
     && rect.x + rect.width > 0 && rect.x < window.innerWidth
     && rect.y + rect.height > 0 && rect.y < window.innerHeight
 
+// Which menu Avid is showing over the page ('selection', 'highlight' or ''): while there
+// is one, some keys belong to it.
+const setMenu = kind => { state.menu = kind }
+
 let selectionToken = 0
 const reportSelection = (doc, index) => {
     const token = ++selectionToken
@@ -345,6 +350,7 @@ const reportSelection = (doc, index) => {
         const range = selection?.rangeCount ? selection.getRangeAt(0) : null
         const text = range ? selection.toString().replace(/\s+/g, ' ').trim() : ''
         if (!range || range.collapsed || !text || state.view?.isFixedLayout) {
+            setMenu('')
             send('selected', {})
             return
         }
@@ -352,7 +358,8 @@ const reportSelection = (doc, index) => {
         try { cfi = state.view.getCFI(index, range) } catch { /* no CFI: can't keep it */ }
         try { xpointer = XPointer.fromRange(doc, index, range) } catch { /* fine without */ }
         const rect = pageRect(doc, range)
-        if (!cfi || !visible(rect)) { send('selected', {}); return }
+        if (!cfi || !visible(rect)) { setMenu(''); send('selected', {}); return }
+        setMenu('selection')
         send('selected', { cfi, xpointer, text: text.slice(0, 4000), ...rect })
     }, 10)
 }
@@ -361,6 +368,70 @@ const clearSelection = () => {
     for (const { doc } of state.view?.renderer?.getContents?.() ?? [])
         doc?.getSelection()?.removeAllRanges()
     selectionToken++
+    setMenu('')
+}
+
+// Two blinks, so the eye finds a place that was just gone to.
+const FLASH = { duration: 450, iterations: 2, delay: 80, easing: 'ease-in-out' }
+
+// The text a standalone note points at: from its place on, within one paragraph. The place itself can be an empty element or an image.
+const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, dd, dt, div, section, body'
+const noteRange = (doc, at) => {
+    const range = doc.createRange()
+    range.setStart(at.startContainer, at.startOffset)
+    range.collapse(true)
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+    let block = null
+    let left = 200
+    while (left > 0 && walker.nextNode()) {
+        const node = walker.currentNode
+        const from = node === at.startContainer ? at.startOffset : 0
+        if (at.comparePoint(node, node.length) < 0 || !node.data.slice(from).trim()) continue
+        const its = node.parentElement?.closest(BLOCKS)
+        if (!block) {
+            block = its
+            range.setStart(node, from)
+        } else if (its !== block) break
+        const to = Math.min(node.length, from + left)
+        range.setEnd(node, to)
+        left -= to - from
+    }
+    return range
+}
+
+// The first line of a range, as one box.
+const firstLine = range => {
+    const rects = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0)
+    const line = rects.filter(r => r.top < rects[0].bottom - rects[0].height / 2
+        && r.bottom > rects[0].top + rects[0].height / 2)
+    if (!line.length) return []
+    const left = Math.min(...line.map(r => r.left)), right = Math.max(...line.map(r => r.right))
+    const top = Math.min(...line.map(r => r.top)), bottom = Math.max(...line.map(r => r.bottom))
+    return [{ left: left - 3, top, width: right - left + 6, height: bottom - top }]
+}
+
+const flash = async cfi => {
+    const view = state.view
+    if (!view?.renderer) return
+    const mark = state.annotations.get(cfi)
+    let element = null
+    // Only the first drawing blinks: a resize draws it again.
+    const once = draw => rects => {
+        const drawn = draw(rects)
+        if (!element) {
+            element = drawn
+            drawn.animate([{}, { opacity: 0.05 }, {}], FLASH)
+        }
+        return drawn
+    }
+    if (mark) {
+        await view.addAnnotation({ value: cfi, color: mark.color, once })
+        return
+    }
+    await view.addAnnotation({ value: cfi, note: true, once })
+    if (!element) return
+    await sleep(FLASH.delay + FLASH.duration * FLASH.iterations + 300)
+    if (state.view === view && !state.annotations.has(cfi)) await view.deleteAnnotation({ value: cfi })
 }
 
 // -- navigation and progress -----------------------------------------------------------
@@ -451,6 +522,7 @@ const onRelocate = ({ detail }) => {
     document.body.classList.toggle('at-end', !!r.atEnd)
     fillMarginals()
     selectionToken++
+    setMenu('')
     send('selected', {})
     send('relocated', {
         ...state.location,
@@ -471,6 +543,17 @@ const onKey = event => {
     if (event.target?.closest?.('input, textarea, [contenteditable]')) return
     const scroll = state.layout === 'scroll'
     let handled = true
+    // With text selected, H highlights it and N opens a note on it; Tab goes to the menu.
+    const menuKey = !state.menu || mod || altKey ? ''
+        : key === 'Tab' ? key
+        : key.toLowerCase() === 'n' || (key.toLowerCase() === 'h' && state.menu === 'selection') ? key.toLowerCase()
+        : ''
+    if (menuKey) {
+        event.preventDefault()
+        event.stopPropagation()
+        send('key', { key: menuKey, ctrl: false, shift: shiftKey, alt: false })
+        return
+    }
     if (!view) handled = false
     else if (!mod && !altKey && (key === 'ArrowLeft' || key === 'h')) turn(() => view.goLeft())
     else if (!mod && !altKey && (key === 'ArrowRight' || key === 'l')) turn(() => view.goRight())
@@ -522,16 +605,22 @@ const openBook = async ({ url, position, fraction, title }) => {
         doc.addEventListener('wheel', onWheel, { passive: false })
         doc.addEventListener('pointerup', () => reportSelection(doc, index))
         doc.addEventListener('keyup', e => { if (e.shiftKey || e.key === 'Shift') reportSelection(doc, index) })
-        doc.addEventListener('pointerdown', () => { selectionToken++; send('selected', {}) })
+        doc.addEventListener('pointerdown', () => { selectionToken++; setMenu(''); send('selected', {}) })
     })
-    view.addEventListener('draw-annotation', ({ detail: { draw, annotation } }) =>
-        draw(Overlayer.highlight, { color: highlightColor(annotation.color) }))
+    view.addEventListener('draw-annotation', ({ detail: { draw, annotation, doc, range } }) => {
+        const { color, note, once = f => f } = annotation
+        if (note) {
+            const place = noteRange(doc, range)
+            draw(once(() => Overlayer.outline(firstLine(place), { color: state.theme?.accent ?? '#D9A03C', width: 2 })))
+        } else draw(once(rects => Overlayer.highlight(rects, { color: highlightColor(color) })))
+    })
     view.addEventListener('create-overlay', () => drawAll())
     view.addEventListener('show-annotation', ({ detail: { value, range } }) => {
         const doc = range?.startContainer?.ownerDocument
         if (!doc || !state.annotations.has(value)) return
         selectionToken++  // the click's own pointerup must not clear what this opens
         doc.getSelection()?.removeAllRanges()
+        setMenu('highlight')
         send('annotationClicked', { cfi: value, ...pageRect(doc, range) })
     })
     styleHighlights()
@@ -653,7 +742,10 @@ const commands = {
     },
     next: afterOpen(() => turn(() => state.view?.next())),
     prev: afterOpen(() => turn(() => state.view?.prev())),
-    goTo: afterOpen(({ target }) => state.view?.goTo(target)),
+    goTo: afterOpen(async ({ target, flash: mark }) => {
+        await state.view?.goTo(target)
+        if (mark) await flash(target)
+    }),
     goToFraction: afterOpen(({ fraction }) =>
         state.view?.goToFraction(Math.min(Math.max(fraction, 0), 1))),
     goToPage: afterOpen(({ page }) => {

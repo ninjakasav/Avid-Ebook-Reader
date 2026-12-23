@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QEventLoop, QObject, QTimer, Signal, Slot
 
 from avid.core import kosync, notesync
 from avid.core.annotations import Annotation, AnnotationStore
@@ -56,6 +56,7 @@ class NoteSyncController(QObject):
     # book id, state ("busy", "ok", "offline", "error"), message
     bookStatus = Signal(int, str, str)
     bookChanged = Signal(int)  # a sync changed the book's annotations here
+    settled = Signal()  # no sync is running any more
 
     def __init__(
         self,
@@ -288,6 +289,7 @@ class NoteSyncController(QObject):
                 )
             self.bookStatus.emit(book.id, "ok", "")
             self._next(book, on_done)
+            self._settle()
 
         def failed(exc: BaseException) -> None:
             self._finish(book, on_done)
@@ -296,8 +298,24 @@ class NoteSyncController(QObject):
             state = "offline" if kind == "network" else "error"
             self.bookStatus.emit(book.id, state, _message(exc))
             self._again.discard(book.id)
+            self._settle()
 
         self.jobs.submit(run, done, failed)
+
+    def _settle(self) -> None:
+        if not self._running:
+            self.settled.emit()
+
+    def wait(self, timeout_ms: int) -> bool:
+        """Let the syncs under way finish and be recorded here, for at most `timeout_ms`
+        (Avid is quitting). Returns whether they did."""
+        if self._running:
+            loop = QEventLoop()
+            self.settled.connect(loop.quit)
+            QTimer.singleShot(timeout_ms, loop, loop.quit)
+            loop.exec()
+            self.settled.disconnect(loop.quit)
+        return not self._running
 
     def _finish(self, book: BookInfo, on_done: Callable[[], None] | None) -> None:
         self._running.discard(book.id)
