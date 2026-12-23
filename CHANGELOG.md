@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-12-22
 
 - A book's note moved to Blinko's bin stays there until you edit that book's notes in Avid.
   Before, opening the book made the note again.
