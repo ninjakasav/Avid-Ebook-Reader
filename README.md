@@ -130,3 +130,10 @@ Avid is free software: you can redistribute it and/or modify it under the terms 
 It builds on foliate-js (MIT), Qt and PySide6 (LGPLv3), and fonts under the SIL Open Font
 License, among others; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Avid Serif is
 a modified version of Merriweather and is not endorsed by its authors.
+
+## Warranty
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See sections 15 and 16 of the [GNU General Public License](LICENSE) for the full disclaimer
+of warranty and limitation of liability.
