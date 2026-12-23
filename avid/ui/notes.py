@@ -61,6 +61,8 @@ class NotesController(QObject):
         self._filter = "all"
         self._query = ""
         self._open = reader.db.get_setting("reader.notes.open") == "true"
+        color = reader.db.get_setting("reader.notes.color")
+        self._color = color if color in COLORS else COLORS[0]  # the last one used
         self._menu: dict[str, Any] = {}
         self._sync_state = ""
         self._sync_message = ""
@@ -201,7 +203,7 @@ class NotesController(QObject):
 
     def _selected(self, data: dict[str, Any]) -> None:
         if not data.get("cfi"):
-            if self._menu.get("kind") == "selection":
+            if self._menu:
                 self._menu = {}
                 self.menuChanged.emit()
             return
@@ -260,6 +262,7 @@ class NotesController(QObject):
         menu = self._menu
         if not menu or color not in COLORS:
             return ""
+        self._use_color(color)
         if menu.get("uid"):
             self.store.update(menu["uid"], color=color)
             uid = menu["uid"]
@@ -281,11 +284,24 @@ class NotesController(QObject):
         self._edited()
         return uid
 
+    def _use_color(self, color: str) -> None:
+        if color != self._color:
+            self._color = color
+            self.reader.db.set_setting("reader.notes.color", color)
+
+    def _key(self, name: str) -> None:
+        """H or N in the page while the selection menu is open."""
+        kind = self._menu.get("kind")
+        if name == "h" and kind == "selection":
+            self.highlight(self._color)
+        elif name == "n" and kind:
+            self.noteOnMenu()
+
     @Slot()
     def noteOnMenu(self) -> None:
         """Note: on a selection, highlight it and open its note; on a highlight, open its
         note."""
-        uid = self._menu.get("uid") or self.highlight("yellow")
+        uid = self._menu.get("uid") or self.highlight(self._color)
         self.dismissMenu()
         if uid:
             self.setFilter("all")
@@ -346,7 +362,7 @@ class NotesController(QObject):
     def goTo(self, uid: str) -> None:
         found = next((a for a in self._all if a.uid == uid), None)
         if found is not None and found.cfi:
-            self.reader.goTo(found.cfi)
+            self.reader.bridge.send("goTo", {"target": found.cfi, "flash": True})
 
     # -- sync ------------------------------------------------------------------------------
 

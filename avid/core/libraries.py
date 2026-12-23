@@ -299,6 +299,14 @@ class LibraryStore:
             (library_id,),
         ):
             tags_by_book.setdefault(book_id, []).append(tag)
+        marks: dict[int, dict[str, int]] = {}
+        for book_id, kind, n in self.db.query(
+            "SELECT a.book_id, a.kind, COUNT(*) FROM annotations a"
+            " JOIN books b ON b.id = a.book_id"
+            " WHERE b.library_id = ? AND a.deleted_at IS NULL GROUP BY a.book_id, a.kind",
+            (library_id,),
+        ):
+            marks.setdefault(book_id, {})[kind] = n
         works: dict[str, list] = {}
         for row in rows:
             works.setdefault(row["work_key"], []).append(row)
@@ -326,6 +334,9 @@ class LibraryStore:
                 formats=formats,
                 format_override=overrides.get(key, ""),
                 files=[r["id"] for r in files],
+                # Notes belong to a file, as their places do: the ones this file opens with.
+                highlights=marks.get(chosen["id"], {}).get("highlight", 0),
+                notes=marks.get(chosen["id"], {}).get("note", 0),
                 # Fill gaps in the chosen file from the work's other files.
                 year=next((r["year"] for r in files if r["year"]), None),
                 author_sort=next((r["author_sort"] for r in files if r["author_sort"]), ""),

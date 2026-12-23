@@ -15,6 +15,7 @@ Item {
     property bool opened: false
     property bool available: true
     property string formatsText: ""
+    property bool noted: false   // it has highlights or notes
 
     signal activated
     signal menuRequested(real x, real y)
@@ -32,7 +33,8 @@ Item {
     Accessible.role: Accessible.Button
     Accessible.name: authors.length > 0 ? qsTr("%1 by %2").arg(title).arg(authors) : title
     Accessible.description: !available ? qsTr("File missing")
-                          : fraction > 0 ? qsTr("%1% read").arg(Math.round(fraction * 100)) : ""
+                          : [fraction > 0 ? qsTr("%1% read").arg(Math.round(fraction * 100)) : "",
+                             noted ? qsTr("has notes") : ""].filter(s => s.length > 0).join(", ")
     Accessible.onPressAction: if (available) root.activated()
     Keys.onReturnPressed: if (available) root.activated()
     Keys.onEnterPressed: if (available) root.activated()
@@ -49,6 +51,26 @@ Item {
         fraction: root.fraction
         opened: root.opened
         hovered: (mouse.containsMouse && root.available) || root.activeFocus
+    }
+
+    // The note mark, sitting on the progress bar at its far end.
+    Rectangle {
+        objectName: "noteMark"
+        x: cover.width - width - Theme.space2
+        y: cover.height - 4 - height - Theme.space2
+        width: 24
+        height: 24
+        visible: root.noted
+        radius: Theme.radiusSmall
+        color: Theme.bgSurface
+        border.width: 1
+        border.color: Theme.borderStrong
+
+        Icon {
+            anchors.centerIn: parent
+            name: "notes"
+            color: Theme.accent
+        }
     }
 
     Text {

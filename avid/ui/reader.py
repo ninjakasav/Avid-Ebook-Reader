@@ -218,6 +218,7 @@ KEY_ACTIONS = {
     "ctrl+f": "search",
     "ctrl+g": "page",
     "ctrl+n": "notes",  # sent only with Shift (Ctrl+Shift+N)
+    "Tab": "selectionMenu",  # sent only while the selection menu is open
 }
 
 
@@ -288,6 +289,9 @@ class ReaderBridge(QObject):
     def key(self, payload: str) -> None:
         data = _load(payload)
         name = str(data.get("key", ""))
+        if name in ("h", "n") and not data.get("ctrl"):
+            self._reader.notes._key(name)
+            return
         combo = f"ctrl+{name.lower()}" if data.get("ctrl") else name
         action = KEY_ACTIONS.get(combo)
         if action:
@@ -323,7 +327,7 @@ class ReaderController(QObject):
     searchChanged = Signal()
     actionRequested = Signal(
         str
-    )  # back, bookmark, bigger, smaller, resetSize, search, page, fullScreen, notes
+    )  # back, bookmark, bigger, smaller, resetSize, search, page, fullScreen, notes, selectionMenu
     closed = Signal(int)  # book id
     progressSaved = Signal(int)
     remoteChanged = Signal()  # KOReader sync found this book elsewhere

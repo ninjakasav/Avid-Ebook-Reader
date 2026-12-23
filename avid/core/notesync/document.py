@@ -82,10 +82,11 @@ def render(
     title: str,
     authors: str,
     annotations: list[Annotation],
-    key: BookKey,
+    key: BookKey | None,
     tag: str = DEFAULT_TAG,
 ) -> str:
-    """The note for a book. Entries come in book order; deleted ones are left out."""
+    """The note for a book. Entries come in book order; deleted ones are left out.
+    Without a key it is for reading only: no markers, so Avid can't take it back."""
     head = f"# {title} · {authors}" if authors else f"# {title}"
     lines = [head]
     tag = tag.strip().lstrip("#")
@@ -99,6 +100,10 @@ def render(
             lines.append("")
         if a.body.strip():
             lines.extend(a.body.strip().splitlines())
+        if key is None:
+            if lines[-1]:
+                lines.append("")
+            continue
         meta = {
             "u": a.uid,
             "k": "h" if a.kind == "highlight" else "n",
@@ -114,8 +119,9 @@ def render(
             meta["xp"] = a.xpointer
         lines.append(f"<!-- avid {_json(meta)} -->")
         lines.append("")
-    lines.append(key.marker())
-    return "\n".join(lines) + "\n"
+    if key is not None:
+        lines.append(key.marker())
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def _split_entry(block: list[str]) -> tuple[list[str], str, str]:

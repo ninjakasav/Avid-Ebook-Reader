@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 import zlib
@@ -11,11 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, QStandardPaths, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from avid.core.covers import CoverCache
 from avid.core.db import Database
+from avid.core.kosync import partial_md5
 from avid.core.libraries import (
     GROUP_BY,
     SHELF_SOURCES,
@@ -28,6 +30,7 @@ from avid.core.libraries import (
     group_books,
 )
 from avid.core.metadata import FORMAT_PRIORITY
+from avid.core.notesync.document import BookKey, render
 from avid.core.opds.catalogs import Secrets
 from avid.core.scanner import Scanner, ScanResult, dry_run
 from avid.core.search import SearchIndex
@@ -48,6 +51,7 @@ from avid.ui.sync import SyncController
 
 PALETTE_SIZE = 17
 WATCH_DEBOUNCE_MS = 2000
+NOTES_QUIT_MS = 4000  # how long quitting waits for a note sync
 LIVE_REFRESH_SECONDS = 1.0
 
 
@@ -127,7 +131,16 @@ def book_row(b: dict[str, Any], covers: Path) -> dict[str, Any]:
         "series": b["series"] or "",
         "seriesIndex": b["series_index"] or 0,
         "language": b["language"],
+        "highlights": b["highlights"],
+        "notes": b["notes"],
     }
+
+
+def notes_file_name(title: str) -> str:
+    """'Dune - Notes.md': a file name any file system takes."""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", title)
+    name = " ".join(name.split()).strip(". ")[:100].strip()
+    return f"{name or 'Book'} - Notes.md"
 
 
 class AppController(QObject):
@@ -174,6 +187,7 @@ class AppController(QObject):
             db, self.jobs, secrets, transport=notes_transport, parent=self
         )
         self._reader.notes.attach(self._notesync)
+        self._notesync.bookChanged.connect(self._notes_synced)
         self._catalogs.changed.connect(self.currentChanged)
         self._downloads = DownloadController(
             db, self.scanner, self.jobs, self._catalogs.client, parent=self
@@ -667,6 +681,7 @@ class AppController(QObject):
             self._watcher.stop()
         self._downloads.shutdown()
         self._catalogs.shutdown()
+        self._notesync.wait(NOTES_QUIT_MS)  # so a note written just now isn't left behind
         self.jobs.shutdown()
 
     # -- model refresh -------------------------------------------------------------------
@@ -827,6 +842,59 @@ class AppController(QObject):
     @Slot(int, result=bool)
     def openBook(self, book_id: int) -> bool:
         return self._reader.openBook(book_id)
+
+    @Slot(int, result=bool)
+    def openNotes(self, book_id: int) -> bool:
+        """Open a book with its notes sidebar showing."""
+        self._reader.close()
+        self._reader.notes.setOpen(True)
+        return self._reader.openBook(book_id)
+
+    # -- exporting notes -------------------------------------------------------------------
+
+    @Slot(int, result=QUrl)
+    def notesFile(self, book_id: int) -> QUrl:
+        """Where Export notes… offers to save a book's notes."""
+        rows = self.db.query("SELECT title FROM books WHERE id = ?", (book_id,))
+        folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        name = notes_file_name((rows[0]["title"] or "") if rows else "")
+        return QUrl.fromLocalFile(os.path.join(folder, name))
+
+    @Slot(int, str, bool, result=str)
+    def exportNotes(self, book_id: int, path_or_url: str, plain: bool) -> str:
+        """Save a book's highlights and notes as Markdown: the document a note service
+        gets, or with `plain` the same without Avid's markers. Returns an error message,
+        or "" when the file was written."""
+        rows = self.db.query(
+            "SELECT title, authors, identifier FROM books WHERE id = ?", (book_id,)
+        )
+        if not rows:
+            return "This book is no longer in the library."
+        book = rows[0]
+        source = self.store.book_path(book_id) or ""
+        key = None
+        if not plain:
+            try:
+                md5 = partial_md5(source)
+            except OSError:
+                md5 = ""  # the book's file is away; its notes are here all the same
+            key = BookKey(md5, book["identifier"] or "")
+        content = render(
+            book["title"] or os.path.basename(source),
+            (book["authors"] or "").replace(" & ", ", "),
+            self._reader.notes.store.list(book_id),
+            key,
+            "" if plain else self._notesync._get_tag(),
+        )
+        try:
+            Path(to_path(path_or_url)).write_text(content, encoding="utf-8")
+        except OSError as exc:
+            return f"The notes could not be saved: {exc.strerror or exc}."
+        return ""
+
+    def _notes_synced(self, _book_id: int) -> None:
+        if not self._reader.active:  # an open book's counts are read when it closes
+            self._reload_books()
 
     def _reader_changed(self) -> None:
         if self._reader.active and not self._reader_listed:

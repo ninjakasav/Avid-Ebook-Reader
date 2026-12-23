@@ -31,6 +31,9 @@ Item {
             else
                 root.reader.close()
             break
+        case "selectionMenu":
+            selectionMenu.focusFirst()
+            break
         case "notes":
             root.notes.toggleOpen()
             break
@@ -157,7 +160,10 @@ Item {
         }
 
         SelectionMenu {
+            id: selectionMenu
+
             notes: root.notes
+            onFinished: root.focusPage()
         }
     }
 
@@ -175,6 +181,13 @@ Item {
             root.focusPage()
         }
         onNavigated: root.focusPage()
+        onExportRequested: exportDialog.ask(root.reader.bookId)
+    }
+
+    ExportNotesDialog {
+        id: exportDialog
+
+        onClosed: root.focusPage()
     }
 
     // KOReader sync found this book further on (or back) on another device.

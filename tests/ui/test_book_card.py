@@ -4,11 +4,12 @@ import os
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 
 from avid import app as avid_app
+from avid.core.annotations import Annotation
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.opds.catalogs import Secrets
@@ -82,4 +83,46 @@ def test_a_cut_off_title_opens_on_hover_and_focus(qtbot, ui):
     QTest.mouseMove(window, QPoint(5, window.height() - 5))
     long.forceActiveFocus(Qt.FocusReason.TabFocusReason)
     qtbot.waitUntil(lambda: full_title(long).isVisible(), timeout=2000)
+    assert messages == []
+
+
+def test_a_book_with_notes_is_marked_and_its_menu_counts_them(qtbot, ui):
+    window, controller, messages = ui
+    dune = next(r for r in controller.books.rows if r["title"] == "Dune")["bookId"]
+    store = controller.reader.notes.store
+    for n in range(3):
+        store.add(dune, Annotation(uid=f"h{n}", kind="highlight", quote="Fear.", fraction=n / 9))
+    store.add(dune, Annotation(uid="n", kind="note", body="A note."))
+    controller.store.set_progress(dune, 0.4)
+    controller.reload_all()
+    qtbot.wait(100)
+    found = cards(window)
+
+    def mark(card):
+        return next(c for c in card.childItems() if c.objectName() == "noteMark")
+
+    assert mark(found["Dune"]).isVisible() and not mark(found[LONG]).isVisible()
+
+    if os.environ.get("SHOTS"):
+        Path(os.environ["SHOTS"]).mkdir(parents=True, exist_ok=True)
+        window.grabWindow().save(str(Path(os.environ["SHOTS"]) / "note-mark.png"))
+
+    menu = window.findChild(QObject, "bookMenu")
+    item = window.findChild(QObject, "openNotes")
+    export = window.findChild(QObject, "exportNotes")
+    assert menu is not None and item is not None and export is not None
+    QTest.mouseClick(window, Qt.MouseButton.RightButton, pos=centre(found["Dune"]))
+    qtbot.waitUntil(lambda: menu.property("opened"), timeout=2000)
+    assert item.property("text") == "3 highlights · 1 note"
+    assert item.property("visible") and export.property("visible")
+    if os.environ.get("SHOTS"):
+        qtbot.wait(200)
+        window.grabWindow().save(str(Path(os.environ["SHOTS"]) / "book-menu-notes.png"))
+    QTest.keyClick(window, Qt.Key.Key_Escape)
+    qtbot.waitUntil(lambda: not menu.property("visible"), timeout=2000)
+
+    QTest.mouseClick(window, Qt.MouseButton.RightButton, pos=centre(found[LONG]))
+    qtbot.waitUntil(lambda: menu.property("opened"), timeout=2000)
+    assert not item.property("visible") and item.property("height") == 0
+    assert not export.property("visible")
     assert messages == []

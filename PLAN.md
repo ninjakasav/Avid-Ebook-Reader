@@ -491,13 +491,15 @@ A note on its own, at this page.
 - Highlights are drawn with foliate's overlayer, multiplied into light paper and laid over dark paper. A page turn or resize closes the selection menu.
 - First run against a real Blinko server (2026-12-21): Connect, then a book's first sync created one note (`upsert` with type 1 answered with the new id). Still to confirm there: the tag, an edit made in Blinko coming back, and a trashed note.
 
-**Remaining (planned 2026-12-21):**
-- **Export notes…:** in a book's menu in the library and in the sidebar's header, save the per-book document (the same Markdown that goes to the server) to a file the user picks, with a plain-text choice that leaves out the markers. Works without any note service.
-- **Counts in the library:** a book's menu shows "3 highlights · 2 notes" and opens the reader with the sidebar open; a book card with notes gets a small note mark next to its progress.
-- **Find the place:** going to an entry from the sidebar flashes its highlight twice (an overlayer pulse, or the reader's search-hit style for a standalone note) so the eye finds it on the page.
-- **Highlight from the keyboard:** with text selected, `H` highlights it in the last colour used and `N` opens a note on it; the selection menu is reachable with Tab.
+**As built, second part (2026-12-22):**
+- **Export notes…** in a book's menu (when it has notes) and in the sidebar's header (`ExportNotesDialog.qml`, `AppController.exportNotes`). Markdown is the synced document, markers included; the "Plain text" choice (`.txt`) leaves out the markers and the tag. Needs no note service, and works while the book's file is away.
+- **Counts in the library:** the book menu's "3 highlights · 2 notes" opens the book with the sidebar showing; a card with notes has a note mark above its progress bar. Notes belong to a file, so a book in several formats counts those of the one it opens in.
+- **Find the place:** going to an entry blinks its highlight twice; a standalone note's first line gets an outline that blinks and goes away.
+- **Highlight from the keyboard:** with text selected, `H` highlights in the last colour used (kept as `reader.notes.color`; the Note button uses it too) and `N` opens a note; Tab goes to the menu, Escape back to the page. With nothing selected `H` still turns back a page. A page turn or a click elsewhere now also closes the menu of a clicked highlight.
+- **Sync on quit:** quitting waits up to 4 s for running note syncs, so the result is recorded here too (`NoteSyncController.wait`).
+
+**Remaining:**
 - **Blinko, settled:** on the real server, check the open questions above and record the answers here: the `#avid/books` tag appears on the note; an edit made in Blinko merges back; a note moved to Blinko's bin unlinks the book and the next edit makes a fresh note; how long a 500-highlight note takes to sync.
-- **Sync on quit, finished:** closing a book already starts the pending push; on quit, wait for it (a few seconds at most) before the job pool shuts down, so a note written just before closing isn't left until the next launch.
 
 Rough total: **6–9 weeks** for one developer up to M5, plus about two weeks for M6 and M7, and two to two and a half for M8.
 

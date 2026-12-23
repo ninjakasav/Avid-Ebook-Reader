@@ -1,14 +1,17 @@
 """Highlights, notes and note sync in the reader (M8), without the web page."""
 
 import json
+import threading
+import time
 
 import httpx
 import pytest
+from PySide6.QtCore import QUrl
 
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.notesync.document import parse
-from avid.ui.controller import AppController
+from avid.ui.controller import AppController, notes_file_name
 from tests.core import books
 from tests.core.test_notesync import Blinko
 from tests.ui.test_reader import book_id, relocate, sent
@@ -207,3 +210,120 @@ def test_offline_keeps_notes_and_says_so(app, qtbot, blinko):
     notes.syncNow()
     synced(qtbot, notes)
     assert "Written offline." in next(iter(blinko.notes.values()))["content"]
+
+
+def test_quitting_waits_for_a_note_just_written(app, qtbot, blinko):
+    connect(app, qtbot)
+    reader, notes = open_dune(app)
+    synced(qtbot, notes)
+    book = reader.bookId
+
+    def slow(request):
+        time.sleep(0.1)
+        return blinko(request)
+
+    app.noteSync.transport = httpx.MockTransport(slow)
+    notes.addNote("Written just before closing.")
+    app.shutdown()
+    (note,) = blinko.notes.values()
+    assert "Written just before closing." in note["content"]
+    # …and it is recorded here, so the next launch merges from it.
+    link = notes.store.link(book)
+    assert link is not None and link.base == note["content"]
+
+
+def test_quitting_gives_up_on_a_stuck_server(app, qtbot, blinko):
+    connect(app, qtbot)
+    _reader, notes = open_dune(app)
+    synced(qtbot, notes)
+    stuck = threading.Event()
+
+    def hang(request):
+        stuck.wait(10)
+        return blinko(request)
+
+    app.noteSync.transport = httpx.MockTransport(hang)
+    notes.addNote("Waiting.")
+    notes.flush()
+    start = time.monotonic()
+    assert not app.noteSync.wait(200)
+    assert time.monotonic() - start < 2
+    stuck.set()
+    assert app.noteSync.wait(5000)
+
+
+def test_h_and_n_use_the_last_colour(app):
+    reader, notes = open_dune(app)
+
+    def press(key):
+        reader.bridge.key(json.dumps({"key": key, "ctrl": False}))
+
+    press("h")  # nothing selected: nothing happens
+    assert notes.count == 0
+    select(reader, "One.", "epubcfi(/6/8!/4/2,/1:0,/1:4)")
+    press("h")
+    assert rows(notes)[-1]["color"] == "yellow"
+    select(reader, "Two.", "epubcfi(/6/8!/4/4,/1:0,/1:4)")
+    notes.highlight("pink")
+    select(reader, "Three.", "epubcfi(/6/8!/4/6,/1:0,/1:4)")
+    edited: list[str] = []
+    notes.editRequested.connect(edited.append)
+    press("n")
+    (uid,) = edited
+    assert notes.open and notes.menu == {}
+    assert rows(notes)[notes.indexOf(uid)]["color"] == "pink"
+    assert app.db.get_setting("reader.notes.color") == "pink"
+
+
+def test_going_to_an_entry_asks_for_a_flash(app):
+    reader, notes = open_dune(app)
+    uid = notes.addNote("Here.")
+    log = sent(reader)
+    notes.goTo(uid)
+    ((name, args),) = log
+    assert name == "goTo" and args == {"target": reader.here(), "flash": True}
+
+
+def test_the_library_counts_notes_and_opens_them(app):
+    reader, notes = open_dune(app)
+    select(reader, "One.", "epubcfi(/6/8!/4/2,/1:0,/1:4)")
+    notes.highlight("green")
+    notes.addNote("A note.")
+    gone = notes.addNote("Deleted again.")
+    notes.remove(gone)
+    book = reader.bookId
+    reader.close()
+    (row,) = app.books.rows
+    assert (row["highlights"], row["notes"]) == (1, 1)
+    notes.setOpen(False)
+    assert app.openNotes(book)
+    assert reader.active and notes.open
+
+
+def test_exporting_notes(app, tmp_path):
+    reader, notes = open_dune(app)
+    select(reader, "Fear is the mind-killer.", "epubcfi(/6/8!/4/2,/1:0,/1:24)")
+    uid = notes.highlight("green")
+    notes.setBody(uid, "The litany.")
+    notes.addNote("A page note.")
+    book = reader.bookId
+
+    assert app.notesFile(book).fileName() == "Dune - Notes.md"
+    full = tmp_path / "out" / "dune notes.md"
+    assert "could not be saved" in app.exportNotes(book, str(full), False)  # no such folder
+    full.parent.mkdir()
+    assert app.exportNotes(book, QUrl.fromLocalFile(str(full)).toString(), False) == ""
+    parsed = parse(full.read_text())
+    assert [a.body for a in parsed.annotations] == ["The litany.", "A page note."]
+    assert parsed.key is not None and parsed.key.identifier == "urn:dune" and parsed.key.md5
+
+    plain = tmp_path / "out" / "dune.txt"
+    assert app.exportNotes(book, str(plain), True) == ""
+    text = plain.read_text()
+    assert "> Fear is the mind-killer.\n\nThe litany.\n\n## " in text
+    assert "<!--" not in text and "#avid" not in text and "\n\n\n" not in text
+
+
+def test_export_file_names_are_safe():
+    assert notes_file_name("AC/DC: Live?") == "AC DC Live - Notes.md"
+    assert notes_file_name("...") == "Book - Notes.md"
