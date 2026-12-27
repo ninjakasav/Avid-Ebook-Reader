@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2 — 2026-12-26
+
+- A library's first scan shows a card for each book as it is found. Before, all the new books
+  sat behind a single card until the scan finished.
+- A watched library moved with "Locate folder…" is watched at its new folder straight away.
+  Before, Avid kept watching the old one until it was restarted.
+- A damaged marker in a book's Blinko note no longer stops that book's notes from syncing.
+- "Refresh" in a catalog's menu loads the feed once instead of twice.
+
 ## 0.2.1 — 2026-12-22
 
 - A book's note moved to Blinko's bin stays there until you edit that book's notes in Avid.
