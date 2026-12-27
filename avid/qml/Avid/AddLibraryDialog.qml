@@ -42,19 +42,19 @@ Dialog {
         folderPath = path
         checking = true
         addError = ""
-        app.checkFolder(path)
+        app.libraries.checkFolder(path)
     }
 
     function add() {
         if (!ready)
             return
-        addError = app.addLibrary(checkedPath, nameField.text, shelvesSelect.currentValue, formatSelect.currentValue, watchSwitch.checked)
+        addError = app.libraries.add(checkedPath, nameField.text, shelvesSelect.currentValue, formatSelect.currentValue, watchSwitch.checked)
         if (addError.length === 0)
             dialog.accept()
     }
 
     Connections {
-        target: dialog.app
+        target: dialog.app.libraries
 
         function onFolderChecked(result) {
             if (!dialog.visible)
@@ -142,7 +142,7 @@ Dialog {
                 objectName: "addShelvesSelect"
                 Layout.fillWidth: true
                 label: qsTr("Shelves")
-                model: dialog.app.shelfSourceChoices
+                model: dialog.app.libraries.shelfSourceChoices
                 textRole: "text"
                 valueRole: "value"
             }
@@ -153,7 +153,7 @@ Dialog {
                 objectName: "addFormatSelect"
                 Layout.fillWidth: true
                 label: qsTr("Open as")
-                model: dialog.app.formatChoices
+                model: dialog.app.libraries.formatChoices
                 textRole: "text"
                 valueRole: "value"
             }

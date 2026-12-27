@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     engine = create_engine("gallery" if args.gallery else "library", controller)
     if not engine.rootObjects():
         return 1
-    controller.rescanAll()  # catch up with changes made while Avid was closed
+    controller.scans.rescanAll()  # catch up with changes made while Avid was closed
     controller.downloads.start()  # resume what was queued or running at the last quit
     app.aboutToQuit.connect(controller.shutdown)
     quit_on_signals(app)

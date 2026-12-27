@@ -48,6 +48,15 @@ NavRow 1.0 NavRow.qml
 CatalogBookCard 1.0 CatalogBookCard.qml
 DownloadsPopover 1.0 DownloadsPopover.qml
 SettingsDialog 1.0 SettingsDialog.qml
+SettingsSection 1.0 SettingsSection.qml
+SettingsNote 1.0 SettingsNote.qml
+SettingsAppearance 1.0 SettingsAppearance.qml
+SettingsWindow 1.0 SettingsWindow.qml
+SettingsLibraries 1.0 SettingsLibraries.qml
+SettingsDownloads 1.0 SettingsDownloads.qml
+SettingsKoreader 1.0 SettingsKoreader.qml
+SettingsNotes 1.0 SettingsNotes.qml
+SettingsAbout 1.0 SettingsAbout.qml
 ProgressLine 1.0 ProgressLine.qml
 CatalogView 1.0 CatalogView.qml
 AddCatalogDialog 1.0 AddCatalogDialog.qml

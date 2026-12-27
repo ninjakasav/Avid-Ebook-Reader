@@ -32,8 +32,8 @@ def window(qtbot, tmp_path):
         for name, body in epubs:
             books.make_epub(root / f"{name}.epub", title=name, identifier=f"urn:{name}", body=body)
         controller = avid_app.create_controller(watch=False)
-        with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
-            controller.addLibrary(str(root), "", "folders", "epub", False)
+        with qtbot.waitSignal(controller.scans.finished, timeout=10_000):
+            controller.libraries.add(str(root), "", "folders", "epub", False)
         engine = avid_app.create_engine("library", controller)
         win = engine.rootObjects()[0]
         assert isinstance(win, QQuickWindow)

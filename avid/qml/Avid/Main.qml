@@ -22,7 +22,7 @@ Window {
     title: page === "gallery" ? qsTr("Components — Avid")
                               : qsTr("%1 — Avid").arg(Backend.app.reader.active ? Backend.app.reader.title
                                                        : Backend.app.catalogs.active ? (Backend.app.catalogs.page.catalogName ?? "")
-                                                       : (Backend.app.current.title ?? qsTr("Library")))
+                                                       : (Backend.app.browser.current.title ?? qsTr("Library")))
 
     onSidebarCollapsedChanged: Backend.app.window.sidebarCollapsed = sidebarCollapsed
     onUseSystemTitleBarChanged: Backend.app.window.systemTitleBar = useSystemTitleBar
@@ -115,7 +115,7 @@ Window {
         id: libraryPage
 
         Loader {
-            sourceComponent: Backend.app.libraries.count > 0 ? libraryView : noLibraries
+            sourceComponent: Backend.app.libraries.model.count > 0 ? libraryView : noLibraries
         }
     }
 
@@ -137,7 +137,7 @@ Window {
                 locateDialog.open()
             }
             onShowFilesRequested: (libraryId) => {
-                unreadableDialog.files = Backend.app.unreadableFiles(libraryId)
+                unreadableDialog.files = Backend.app.libraries.unreadableFiles(libraryId)
                 unreadableDialog.open()
             }
             onBrowseCatalogsRequested: appWindow.browseCatalogs()
@@ -213,7 +213,7 @@ Window {
         property int libraryId: -1
 
         title: qsTr("Locate the library's folder")
-        onAccepted: Backend.app.relocateLibrary(libraryId, selectedFolder.toString())
+        onAccepted: Backend.app.libraries.relocate(libraryId, selectedFolder.toString())
     }
 
     Component {

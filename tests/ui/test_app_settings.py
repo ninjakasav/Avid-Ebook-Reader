@@ -48,7 +48,7 @@ def test_avid_starts_with_damaged_settings(qapp, tmp_path):
     for key in KEYS:
         db.set_setting(key, "damaged")
     app = AppController(db, CoverCache(tmp_path / "c"), watch=False, secrets=Secrets(memory=True))
-    assert app.currentLibraryId == -1 and app.downloads.libraryId == -1
+    assert app.browser.currentLibraryId == -1 and app.downloads.libraryId == -1
     assert app.appearance.mode == "dark" and app.reader.settings.layout == "two"
     app.shutdown()
     db.close()

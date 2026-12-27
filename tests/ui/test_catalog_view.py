@@ -47,8 +47,8 @@ def ui(qtbot, qml_messages, tmp_path, wire):  # noqa: F811
         secrets=Secrets(memory=True),
         opds_transport=wire.transport(),
     )
-    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
-        controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
+    with qtbot.waitSignal(controller.scans.finished, timeout=10_000):
+        controller.libraries.add(str(tmp_path / "Books"), "Books", "folders", "epub", False)
     catalogs = controller.catalogs
     catalogs.accounts.store.add(SE.url, "Standard Ebooks", version="OPDS 1.2")
     catalogs.accounts.store.add("https://www.gutenberg.org/ebooks.opds/", "Project Gutenberg")
@@ -256,8 +256,8 @@ def test_browse_catalogs_from_an_empty_library(qtbot, ui, tmp_path):
     window, controller, messages = ui
     catalogs = controller.catalogs
     (tmp_path / "Empty").mkdir()
-    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
-        controller.addLibrary(str(tmp_path / "Empty"), "Empty", "folders", "epub", False)
+    with qtbot.waitSignal(controller.scans.finished, timeout=10_000):
+        controller.libraries.add(str(tmp_path / "Empty"), "Empty", "folders", "epub", False)
     button = find(window, "browseCatalogs")
     qtbot.waitUntil(lambda: button.property("visible"), timeout=2000)
     QMetaObject.invokeMethod(button, "click")

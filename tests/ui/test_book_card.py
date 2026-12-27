@@ -29,8 +29,8 @@ def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
     controller = AppController(
         db, CoverCache(tmp_path / "covers"), watch=False, secrets=Secrets(memory=True)
     )
-    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
-        controller.addLibrary(str(root), "Books", "folders", "epub", False)
+    with qtbot.waitSignal(controller.scans.finished, timeout=10_000):
+        controller.libraries.add(str(root), "Books", "folders", "epub", False)
     engine = avid_app.create_engine("library", controller)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)
@@ -88,13 +88,13 @@ def test_a_cut_off_title_opens_on_hover_and_focus(qtbot, ui):
 
 def test_a_book_with_notes_is_marked_and_its_menu_counts_them(qtbot, ui):
     window, controller, messages = ui
-    dune = next(r for r in controller.books.rows if r["title"] == "Dune")["bookId"]
+    dune = next(r for r in controller.browser.books.rows if r["title"] == "Dune")["bookId"]
     store = controller.reader.notes.store
     for n in range(3):
         store.add(dune, Annotation(uid=f"h{n}", kind="highlight", quote="Fear.", fraction=n / 9))
     store.add(dune, Annotation(uid="n", kind="note", body="A note."))
-    controller.store.set_progress(dune, 0.4)
-    controller.reload_all()
+    controller.libraries.store.set_progress(dune, 0.4)
+    controller.browser.refresh()
     qtbot.wait(100)
     found = cards(window)
 

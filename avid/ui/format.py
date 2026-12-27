@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import zlib
 from pathlib import Path
 
@@ -36,6 +37,13 @@ def file_url(path: Path | str | None) -> str:
     """A cached cover as a file URL. QML loads it itself: a Python image provider would
     run on Qt's image thread, and can deadlock with the GUI thread over the GIL."""
     return QUrl.fromLocalFile(str(path)).toString() if path else ""
+
+
+def to_path(path_or_url: str) -> str:
+    """The other way: QML's folder dialogs give file:// URLs, text fields give paths."""
+    if path_or_url.startswith("file:"):
+        return QUrl(path_or_url).toLocalFile()
+    return os.path.expanduser(path_or_url.strip())
 
 
 def cover_source(key: str | None, directory: Path) -> str:

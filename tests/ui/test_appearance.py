@@ -57,8 +57,8 @@ def ui(qtbot, tmp_path):
     controller = AppController(
         db, CoverCache(tmp_path / "covers"), watch=False, secrets=Secrets(memory=True)
     )
-    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
-        controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
+    with qtbot.waitSignal(controller.scans.finished, timeout=10_000):
+        controller.libraries.add(str(tmp_path / "Books"), "Books", "folders", "epub", False)
     engine = avid_app.create_engine("library", controller)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)

@@ -13,12 +13,12 @@ Item {
 
     function ask(book: int) {
         bookId = book
-        files.selectedFile = Backend.app.notesFile(book)
+        files.selectedFile = Backend.app.exporter.notesFile(book)
         files.open()
     }
 
     function save(file: url, plain: bool) {
-        failure.note = Backend.app.exportNotes(bookId, file.toString(), plain)
+        failure.note = Backend.app.exporter.exportNotes(bookId, file.toString(), plain)
         if (failure.note.length > 0)
             failure.open()
     }

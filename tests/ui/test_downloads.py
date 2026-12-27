@@ -83,8 +83,8 @@ def app(qapp, tmp_path, wire):
 def library(qtbot, app, tmp_path) -> Path:
     root = tmp_path / "Books"
     books.make_epub(root / "Pride and Prejudice.epub", "Pride and Prejudice", ("Jane Austen",))
-    with qtbot.waitSignal(app.scanFinished, timeout=10_000):
-        assert app.addLibrary(str(root), "", "folders", "epub", False) == ""
+    with qtbot.waitSignal(app.scans.finished, timeout=10_000):
+        assert app.libraries.add(str(root), "", "folders", "epub", False) == ""
     return root
 
 
@@ -103,7 +103,9 @@ def wait_state(qtbot, app, state, entry=TIME_MACHINE):
 
 def test_download_lands_in_the_library_and_the_card_says_so(qtbot, app, library):
     add(qtbot, app.catalogs, SE)
-    assert app.downloads.libraryChoices == [{"value": app.currentLibraryId, "text": "Books"}]
+    assert app.downloads.libraryChoices == [
+        {"value": app.browser.currentLibraryId, "text": "Books"}
+    ]
     assert row(app.catalogs.shelf, "pubId", TIME_MACHINE)["action"] == "download"
 
     with qtbot.waitSignal(app.downloads.bookIndexed, timeout=10_000):
@@ -119,8 +121,8 @@ def test_download_lands_in_the_library_and_the_card_says_so(qtbot, app, library)
     assert done["detail"] == "Saved to Books › OPDS › Standard Ebooks"
     assert not app.downloads.busy
     # In the library without a rescan, on its own shelf (the tree starts folded).
-    assert app.books.count == 2
-    assert row(app.shelves, "path", "OPDS")["hasChildren"]
+    assert app.browser.books.count == 2
+    assert row(app.browser.shelves, "path", "OPDS")["hasChildren"]
 
     # Leaving and coming back: still in the library (the download is remembered).
     app.catalogs.refresh()
@@ -224,11 +226,11 @@ def test_a_download_cut_off_by_quitting_resumes_on_the_next_start(qtbot, tmp_pat
     first, db = make_app(tmp_path, wire)
     root = tmp_path / "Books"
     root.mkdir()
-    with qtbot.waitSignal(first.scanFinished, timeout=10_000):
-        first.addLibrary(str(root), "", "folders", "epub", False)
+    with qtbot.waitSignal(first.scans.finished, timeout=10_000):
+        first.libraries.add(str(root), "", "folders", "epub", False)
     add(qtbot, first.catalogs, SE)
     catalog_id = first.catalogs.currentCatalogId
-    library_id = first.currentLibraryId
+    library_id = first.browser.currentLibraryId
     first.shutdown()
 
     body = book_bytes(TIME_MACHINE_PATH)[1]

@@ -8,18 +8,18 @@ Item {
     id: root
 
     readonly property var app: Backend.app
-    readonly property var current: app.current
+    readonly property var current: app.browser.current
     readonly property bool offline: current.status === "offline"
     readonly property bool scanning: current.status === "scanning"
     readonly property bool searching: current.searching ?? false
-    readonly property bool empty: app.books.count === 0 && !scanning && !offline && app.currentShelf === "" && !searching
-    readonly property bool noMatches: searching && app.books.count === 0
+    readonly property bool empty: app.browser.books.count === 0 && !scanning && !offline && app.browser.currentShelf === "" && !searching
+    readonly property bool noMatches: searching && app.browser.books.count === 0
     readonly property bool bannerShown: offline || (current.showErrors ?? false)
     readonly property bool grouped: (current.groupBy ?? "none") !== "none"
     readonly property int bookColumns: Math.max(1, Math.floor((width - 2 * margin + columnGap) / (cardWidth + columnGap)))
 
-    onBookColumnsChanged: app.setColumns(bookColumns)
-    Component.onCompleted: app.setColumns(bookColumns)
+    onBookColumnsChanged: app.browser.setColumns(bookColumns)
+    Component.onCompleted: app.browser.setColumns(bookColumns)
 
     function showBookMenu(card: Item, x: real, y: real, book: var) {
         bookMenu.bookId = book.bookId
@@ -63,14 +63,14 @@ Item {
         width: Math.max(160, Math.min(320, viewOptions.x - x - Theme.space4))
         visible: !root.empty
         placeholderText: qsTr("Search title, series or author")
-        onSearched: (query) => root.app.setSearch(query)
+        onSearched: (query) => root.app.browser.setSearch(query)
 
         // Follow the controller when it clears the search (another library chosen).
         Connections {
-            target: root.app
+            target: root.app.browser
 
             function onCurrentChanged() {
-                const query = root.app.current.query ?? ""
+                const query = root.app.browser.current.query ?? ""
                 if (query !== searchField.text && !searchField.activeFocus)
                     searchField.text = query
             }
@@ -98,22 +98,22 @@ Item {
             objectName: "groupSelect"
             width: 164
             label: qsTr("Group")
-            model: root.app.groupChoices
+            model: root.app.libraries.groupChoices
             textRole: "text"
             valueRole: "value"
             currentIndex: count > 0 ? indexOfValue(root.current.groupBy ?? "none") : -1
-            onActivated: root.app.setGroupBy(root.current.libraryId, currentValue)
+            onActivated: root.app.libraries.setGroupBy(root.current.libraryId, currentValue)
         }
 
         Select {
             objectName: "sortSelect"
             width: 148
             label: qsTr("Sort")
-            model: root.app.sortChoices
+            model: root.app.libraries.sortChoices
             textRole: "text"
             valueRole: "value"
             currentIndex: count > 0 ? indexOfValue(root.current.sortBy ?? "title") : -1
-            onActivated: root.app.setSortBy(root.current.libraryId, currentValue)
+            onActivated: root.app.libraries.setSortBy(root.current.libraryId, currentValue)
         }
 
         Select {
@@ -122,11 +122,11 @@ Item {
             objectName: "shelvesSelect"
             width: 164
             label: qsTr("Shelves")
-            model: root.app.shelfSourceChoices
+            model: root.app.libraries.shelfSourceChoices
             textRole: "text"
             valueRole: "value"
             currentIndex: count > 0 ? indexOfValue(root.current.shelfSource ?? "folders") : -1
-            onActivated: root.app.setShelfSource(root.current.libraryId, currentValue)
+            onActivated: root.app.libraries.setShelfSource(root.current.libraryId, currentValue)
         }
 
         Select {
@@ -135,11 +135,11 @@ Item {
             objectName: "formatSelect"
             width: 148
             label: qsTr("Open as")
-            model: root.app.formatChoices
+            model: root.app.libraries.formatChoices
             textRole: "text"
             valueRole: "value"
             currentIndex: count > 0 ? indexOfValue(root.current.preferredFormat ?? "epub") : -1
-            onActivated: root.app.setPreferredFormat(root.current.libraryId, currentValue)
+            onActivated: root.app.libraries.setPreferredFormat(root.current.libraryId, currentValue)
         }
     }
 
@@ -178,7 +178,7 @@ Item {
         body: qsTr("Damaged or DRM-protected files are skipped. They stay in the folder.")
         actionText: qsTr("Show files")
         onActionClicked: root.showFilesRequested(root.current.libraryId)
-        onSecondaryClicked: root.app.dismissErrors(root.current.libraryId)
+        onSecondaryClicked: root.app.libraries.dismissErrors(root.current.libraryId)
     }
 
     GridView {
@@ -196,7 +196,7 @@ Item {
         cellHeight: root.rowPitch
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: root.rowPitch * 2
-        model: root.app.books
+        model: root.app.browser.books
 
         ScrollBar.vertical: ScrollBar {
             parent: root
@@ -229,7 +229,7 @@ Item {
 
             available: !root.offline
             onMenuRequested: (x, y) => root.showBookMenu(card, x, y, card)
-            onActivated: root.app.openBook(card.bookId)
+            onActivated: root.app.reader.openBook(card.bookId)
         }
     }
 
@@ -247,7 +247,7 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: root.rowPitch * 2
-        model: root.grouped ? root.app.bookRows : null
+        model: root.grouped ? root.app.browser.bookRows : null
 
         ScrollBar.vertical: ScrollBar {
             parent: root
@@ -314,7 +314,7 @@ Item {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.app.toggleGroup(row.groupKey)
+                    onClicked: root.app.browser.toggleGroup(row.groupKey)
                 }
             }
 
@@ -344,7 +344,7 @@ Item {
                         noted: modelData.highlights + modelData.notes > 0
                         available: !root.offline
                         onMenuRequested: (x, y) => root.showBookMenu(groupedCard, x, y, groupedCard.modelData)
-                        onActivated: root.app.openBook(groupedCard.modelData.bookId)
+                        onActivated: root.app.reader.openBook(groupedCard.modelData.bookId)
                     }
                 }
             }
@@ -375,7 +375,7 @@ Item {
         }
 
         function label(fmt: string): string {
-            const choice = root.app.formatChoices.find(c => c.value === fmt)
+            const choice = root.app.libraries.formatChoices.find(c => c.value === fmt)
             return choice ? choice.text : fmt.toUpperCase()
         }
 
@@ -383,7 +383,7 @@ Item {
             objectName: "readBook"
             text: qsTr("Read")
             enabled: !root.offline
-            onTriggered: root.app.openBook(bookMenu.bookId)
+            onTriggered: root.app.reader.openBook(bookMenu.bookId)
         }
 
         MenuItem {
@@ -392,7 +392,7 @@ Item {
             visible: text.length > 0
             height: visible ? implicitHeight : 0
             enabled: !root.offline
-            onTriggered: root.app.openNotes(bookMenu.bookId)
+            onTriggered: root.app.reader.openNotes(bookMenu.bookId)
         }
 
         MenuItem {
@@ -404,7 +404,7 @@ Item {
             checkable: true
             checked: bookMenu.formatOverride === ""
             text: qsTr("Library default (%1)").arg(bookMenu.label(root.current.preferredFormat ?? "epub"))
-            onTriggered: root.app.setBookFormat(bookMenu.workKey, "")
+            onTriggered: root.app.browser.setBookFormat(bookMenu.workKey, "")
         }
 
         Instantiator {
@@ -416,7 +416,7 @@ Item {
                 checkable: true
                 checked: bookMenu.formatOverride === modelData
                 text: bookMenu.label(modelData)
-                onTriggered: root.app.setBookFormat(bookMenu.workKey, modelData)
+                onTriggered: root.app.browser.setBookFormat(bookMenu.workKey, modelData)
             }
 
             onObjectAdded: (index, object) => bookMenu.insertItem(index + 4, object)
@@ -433,7 +433,7 @@ Item {
 
         MenuItem {
             text: qsTr("Show file in folder")
-            onTriggered: root.app.showBookFile(bookMenu.bookId)
+            onTriggered: root.app.browser.showBookFile(bookMenu.bookId)
         }
     }
 
@@ -462,7 +462,7 @@ Item {
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: root.app.currentShelf !== "" ? qsTr("Only this shelf was searched. Try the whole library, or fewer words.") : qsTr("Check the spelling, or try fewer words.")
+            text: root.app.browser.currentShelf !== "" ? qsTr("Only this shelf was searched. Try the whole library, or fewer words.") : qsTr("Check the spelling, or try fewer words.")
             font: Theme.fontUiSmall
             color: Theme.textSecondary
             wrapMode: Text.Wrap
@@ -531,14 +531,14 @@ Item {
                 kind: "primary"
                 iconName: "folder"
                 text: qsTr("Open folder")
-                onClicked: root.app.openFolder(root.current.libraryId)
+                onClicked: root.app.browser.openFolder(root.current.libraryId)
             }
 
             Button {
                 kind: "secondary"
                 iconName: "refresh"
                 text: qsTr("Rescan")
-                onClicked: root.app.rescan(root.current.libraryId)
+                onClicked: root.app.scans.rescan(root.current.libraryId)
             }
 
             Button {

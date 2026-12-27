@@ -34,8 +34,8 @@ def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
         sync_transport=httpx.MockTransport(Server()),
         notes_transport=httpx.MockTransport(Blinko()),
     )
-    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
-        controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
+    with qtbot.waitSignal(controller.scans.finished, timeout=10_000):
+        controller.libraries.add(str(tmp_path / "Books"), "Books", "folders", "epub", False)
     engine = avid_app.create_engine("library", controller)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)
@@ -84,7 +84,7 @@ def test_settings_dialog(qtbot, ui):
     watch = find_item(content, "watchSwitch")
     assert not watch.property("checked")
     flip(watch)
-    assert controller.libraries.rows[0]["watch"]  # saved (no watcher runs in this test)
+    assert controller.libraries.model.rows[0]["watch"]  # saved (no watcher runs in this test)
 
     title_bar = find(window, "systemTitleBarSwitch")
     assert not window.property("useSystemTitleBar")

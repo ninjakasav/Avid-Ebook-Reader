@@ -38,8 +38,8 @@ def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
         secrets=Secrets(memory=True),
         opds_transport=Wire().transport(),
     )
-    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
-        controller.addLibrary(str(root), "Books", "folders", "epub", False)
+    with qtbot.waitSignal(controller.scans.finished, timeout=10_000):
+        controller.libraries.add(str(root), "Books", "folders", "epub", False)
     controller.catalogs.accounts.store.add(SE.url, "Standard Ebooks", version="OPDS 1.2")
     controller.catalogs.accounts.reload()
     engine = avid_app.create_engine("library", controller)

@@ -27,8 +27,8 @@ def app(qapp, qtbot, tmp_path):
     books.make_epub(root / "a.epub", title="Left Hand of Darkness")
     db = Database(tmp_path / "avid.sqlite3")
     ctl = AppController(db, CoverCache(tmp_path / "covers"), watch=False)
-    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):
-        ctl.addLibrary(str(root), "", "folders", "epub", False)
+    with qtbot.waitSignal(ctl.scans.finished, timeout=10_000):
+        ctl.libraries.add(str(root), "", "folders", "epub", False)
     yield ctl
     ctl.shutdown()
     db.close()
@@ -77,7 +77,7 @@ def test_opening_an_epub_sends_it_to_the_page_once_ready(app):
 
 def test_the_book_is_listed_in_continue_reading_when_opened(app):
     app.reader.openBook(book_id(app, "epub"))
-    assert [r["title"] for r in app.continueReading.rows] == ["Left Hand of Darkness"]
+    assert [r["title"] for r in app.browser.continueReading.rows] == ["Left Hand of Darkness"]
 
 
 def test_progress_is_saved_after_a_pause_and_on_close(app, qtbot):
@@ -110,7 +110,7 @@ def test_library_progress_follows_the_reader(app):
     reader.openBook(book_id(app, "epub"))
     relocate(reader, 50, "epubcfi(/6/8!/4,/2/1:0,/4/1:10)")
     reader.close()
-    row = next(r for r in app.books.rows if r["title"] == "Left Hand of Darkness")
+    row = next(r for r in app.browser.books.rows if r["title"] == "Left Hand of Darkness")
     assert row["fraction"] == 0.5 and row["opened"]
 
 

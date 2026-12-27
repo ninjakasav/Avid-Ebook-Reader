@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     font.setWeight(QFont.Weight.Medium)  # as UI/Body in the design
     app.setFont(font)
     controller = avid_app.create_controller(watch=False)
-    controller.selectLibrary(library_id)
+    controller.browser.selectLibrary(library_id)
     if args.mode:
         controller.appearance.setMode(args.mode)
     if args.accent:
@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         dialog = window.findChild(QObject, "addLibraryDialog")
         if dialog is not None:
             QMetaObject.invokeMethod(dialog, "open")
-            controller.checkFolder(str(args.demo_dir / "Books"))
+            controller.libraries.checkFolder(str(args.demo_dir / "Books"))
 
     def grab() -> None:
         image = window.grabWindow()

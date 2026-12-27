@@ -20,7 +20,7 @@ Dialog {
             kind: "primary"
             text: qsTr("Remove library")
             onClicked: {
-                Backend.app.removeLibrary(dialog.libraryId)
+                Backend.app.libraries.remove(dialog.libraryId)
                 dialog.accept()
             }
         }

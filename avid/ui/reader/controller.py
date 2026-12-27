@@ -146,6 +146,13 @@ class ReaderController(QObject):
             self._send_book(book)
         return not book.error
 
+    @Slot(int, result=bool)
+    def openNotes(self, book_id: int) -> bool:
+        """Open a book with its notes sidebar showing."""
+        self.close()
+        self.notes.setOpen(True)
+        return self.openBook(book_id)
+
     @Slot()
     def close(self) -> None:
         book = self.book

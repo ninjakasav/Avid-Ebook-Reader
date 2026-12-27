@@ -175,8 +175,8 @@ def test_books_already_in_a_library_say_so(qtbot, app, tmp_path):
         ("Jane Austen",),
         identifier="url:https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice",
     )
-    with qtbot.waitSignal(app.scanFinished, timeout=10_000):
-        assert app.addLibrary(str(tmp_path / "Books"), "", "folders", "epub", False) == ""
+    with qtbot.waitSignal(app.scans.finished, timeout=10_000):
+        assert app.libraries.add(str(tmp_path / "Books"), "", "folders", "epub", False) == ""
     catalogs = app.catalogs
     add(qtbot, catalogs, SE)
     states = {r["title"]: r["action"] for r in catalogs.shelf.rows}
@@ -186,11 +186,11 @@ def test_books_already_in_a_library_say_so(qtbot, app, tmp_path):
 
 def test_selecting_a_library_leaves_the_catalog(qtbot, app, tmp_path):
     books.make_epub(tmp_path / "Books" / "a.epub")
-    with qtbot.waitSignal(app.scanFinished, timeout=10_000):
-        app.addLibrary(str(tmp_path / "Books"), "", "folders", "epub", False)
+    with qtbot.waitSignal(app.scans.finished, timeout=10_000):
+        app.libraries.add(str(tmp_path / "Books"), "", "folders", "epub", False)
     add(qtbot, app.catalogs, SE)
     assert app.catalogs.active
-    app.selectLibrary(app.currentLibraryId)
+    app.browser.selectLibrary(app.browser.currentLibraryId)
     assert not app.catalogs.active and app.catalogs.page == {}
 
 

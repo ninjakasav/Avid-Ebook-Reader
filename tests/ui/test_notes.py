@@ -34,8 +34,8 @@ def app(qapp, qtbot, tmp_path, blinko):
         watch=False,
         notes_transport=httpx.MockTransport(blinko),
     )
-    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):
-        ctl.addLibrary(str(root), "", "folders", "epub", False)
+    with qtbot.waitSignal(ctl.scans.finished, timeout=10_000):
+        ctl.libraries.add(str(root), "", "folders", "epub", False)
     yield ctl
     ctl.shutdown()
     db.close()
@@ -294,10 +294,10 @@ def test_the_library_counts_notes_and_opens_them(app):
     notes.remove(gone)
     book = reader.bookId
     reader.close()
-    (row,) = app.books.rows
+    (row,) = app.browser.books.rows
     assert (row["highlights"], row["notes"]) == (1, 1)
     notes.setOpen(False)
-    assert app.openNotes(book)
+    assert app.reader.openNotes(book)
     assert reader.active and notes.open
 
 
@@ -309,17 +309,19 @@ def test_exporting_notes(app, tmp_path):
     notes.addNote("A page note.")
     book = reader.bookId
 
-    assert app.notesFile(book).fileName() == "Dune - Notes.md"
+    assert app.exporter.notesFile(book).fileName() == "Dune - Notes.md"
     full = tmp_path / "out" / "dune notes.md"
-    assert "could not be saved" in app.exportNotes(book, str(full), False)  # no such folder
+    assert "could not be saved" in app.exporter.exportNotes(
+        book, str(full), False
+    )  # no such folder
     full.parent.mkdir()
-    assert app.exportNotes(book, QUrl.fromLocalFile(str(full)).toString(), False) == ""
+    assert app.exporter.exportNotes(book, QUrl.fromLocalFile(str(full)).toString(), False) == ""
     parsed = parse(full.read_text())
     assert [a.body for a in parsed.annotations] == ["The litany.", "A page note."]
     assert parsed.key is not None and parsed.key.identifier == "urn:dune" and parsed.key.md5
 
     plain = tmp_path / "out" / "dune.txt"
-    assert app.exportNotes(book, str(plain), True) == ""
+    assert app.exporter.exportNotes(book, str(plain), True) == ""
     text = plain.read_text()
     assert "> Fear is the mind-killer.\n\nThe litany.\n\n## " in text
     assert "<!--" not in text and "#avid" not in text and "\n\n\n" not in text

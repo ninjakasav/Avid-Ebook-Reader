@@ -72,7 +72,7 @@ def test_unknown_page_is_rejected(qapp):
 def test_library_states_load_without_warnings(qtbot, qml_messages, tmp_path, scenario):
     library_id = demo_library.build(tmp_path / "demo", scenario)
     controller = avid_app.create_controller(watch=False)
-    controller.selectLibrary(library_id)
+    controller.browser.selectLibrary(library_id)
     engine = avid_app.create_engine("library", controller)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)
@@ -83,7 +83,7 @@ def test_library_states_load_without_warnings(qtbot, qml_messages, tmp_path, sce
     expected = {"library": 17, "errors": 17, "empty": 0, "offline": 12}[scenario]
     assert grid.property("count") == expected
     assert grid.isVisible() == (scenario != "empty")
-    assert window.title().startswith(controller.current["title"])
+    assert window.title().startswith(controller.browser.current["title"])
     assert qml_messages == []
     window.close()
 
@@ -99,13 +99,13 @@ def test_add_library_dialog_adds_a_library(qtbot, qml_messages, tmp_path):
     dialog = window.findChild(QObject, "addLibraryDialog")
     assert dialog is not None
     QMetaObject.invokeMethod(dialog, "open")
-    with qtbot.waitSignal(controller.folderChecked, timeout=5000):
+    with qtbot.waitSignal(controller.libraries.folderChecked, timeout=5000):
         QMetaObject.invokeMethod(dialog, "pick", Q_ARG("QString", folder.as_uri()))
     qtbot.waitUntil(lambda: dialog.property("ready"), timeout=2000)
-    with qtbot.waitSignal(controller.scanFinished, timeout=5000):
+    with qtbot.waitSignal(controller.scans.finished, timeout=5000):
         QMetaObject.invokeMethod(dialog, "add")
-    assert controller.libraries.count == 1
-    assert controller.current["name"] == "Comics"
+    assert controller.libraries.model.count == 1
+    assert controller.browser.current["name"] == "Comics"
     assert qml_messages == []
     window.close()
 
@@ -116,8 +116,8 @@ def test_only_the_shown_views_scrollbar_is_visible(qtbot, qml_messages, tmp_path
     sit on top of the shown one's and take its drags."""
     library_id = demo_library.build(tmp_path / "demo", "library")
     controller = avid_app.create_controller(watch=False)
-    controller.selectLibrary(library_id)
-    controller.setGroupBy(library_id, group_by)
+    controller.browser.selectLibrary(library_id)
+    controller.libraries.setGroupBy(library_id, group_by)
     engine = avid_app.create_engine("library", controller)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)
@@ -141,25 +141,25 @@ def test_only_the_shown_views_scrollbar_is_visible(qtbot, qml_messages, tmp_path
 def test_search_field_filters_the_grid(qtbot, qml_messages, tmp_path):
     library_id = demo_library.build(tmp_path / "demo", "library")
     controller = avid_app.create_controller(watch=False)
-    controller.selectLibrary(library_id)
+    controller.browser.selectLibrary(library_id)
     engine = avid_app.create_engine("library", controller)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)
     qtbot.waitExposed(window)
     field = window.findChild(QObject, "librarySearch")
     assert field is not None
-    total = controller.books.count
-    first = controller.books.get(0)["title"]
+    total = controller.browser.books.count
+    first = controller.browser.books.get(0)["title"]
     field.setProperty("text", first)
     QMetaObject.invokeMethod(field, "accepted")
-    qtbot.waitUntil(lambda: controller.current["query"] == first)
-    assert 0 < controller.books.count < total
+    qtbot.waitUntil(lambda: controller.browser.current["query"] == first)
+    assert 0 < controller.browser.books.count < total
     field.setProperty("text", "qqqqqq zzzzzz")
     QMetaObject.invokeMethod(field, "accepted")
-    qtbot.waitUntil(lambda: controller.books.count == 0)
+    qtbot.waitUntil(lambda: controller.browser.books.count == 0)
     qtbot.wait(100)
     QMetaObject.invokeMethod(field, "clear")
-    qtbot.waitUntil(lambda: controller.books.count == total)
+    qtbot.waitUntil(lambda: controller.browser.books.count == total)
     assert qml_messages == []
     window.close()
 

@@ -21,10 +21,10 @@ Rectangle {
     color: Theme.bgSurface
 
     Connections {
-        target: root.app
+        target: root.app.browser
 
         function onCurrentChanged() {
-            if (root.app.currentShelf === "")
+            if (root.app.browser.currentShelf === "")
                 root.shelvesOpen = true
         }
     }
@@ -60,7 +60,7 @@ Rectangle {
         spacing: Theme.space2
 
         Repeater {
-            model: root.app.continueReading
+            model: root.app.browser.continueReading
 
             ContinueReadingItem {
                 id: crItem
@@ -74,7 +74,7 @@ Rectangle {
                 required fraction
 
                 selected: index === 0
-                onClicked: root.app.openBook(crItem.bookId)
+                onClicked: root.app.reader.openBook(crItem.bookId)
             }
         }
     }
@@ -83,7 +83,7 @@ Rectangle {
         x: Theme.space6
         y: 100
         width: parent.width - 2 * Theme.space6
-        visible: root.app.continueReading.count === 0
+        visible: root.app.browser.continueReading.count === 0
         text: qsTr("Books you open will appear here.")
         font: Theme.fontUiSmall
         color: Theme.textMuted
@@ -125,7 +125,7 @@ Rectangle {
             }
 
             Repeater {
-                model: root.app.libraries
+                model: root.app.libraries.model
 
                 Column {
                     id: libraryItem
@@ -139,8 +139,8 @@ Rectangle {
                     required property int scanTotal
                     required property bool watch
 
-                    readonly property bool isCurrent: libraryId === root.app.currentLibraryId
-                    readonly property bool showShelves: isCurrent && root.shelvesOpen && root.app.shelves.count > 0
+                    readonly property bool isCurrent: libraryId === root.app.browser.currentLibraryId
+                    readonly property bool showShelves: isCurrent && root.shelvesOpen && root.app.browser.shelves.count > 0
 
                     width: navColumn.width
 
@@ -153,15 +153,15 @@ Rectangle {
                         count: libraryItem.bookCount
                         scanDone: libraryItem.scanDone
                         scanTotal: libraryItem.scanTotal
-                        selected: libraryItem.isCurrent && root.app.currentShelf === "" && !root.app.catalogs.active
-                        expandable: libraryItem.useShelves && (!libraryItem.isCurrent || root.app.shelves.count > 0)
+                        selected: libraryItem.isCurrent && root.app.browser.currentShelf === "" && !root.app.catalogs.active
+                        expandable: libraryItem.useShelves && (!libraryItem.isCurrent || root.app.browser.shelves.count > 0)
                         expanded: libraryItem.showShelves
-                        onClicked: root.app.selectLibrary(libraryItem.libraryId)
+                        onClicked: root.app.browser.selectLibrary(libraryItem.libraryId)
                         onToggled: {
                             if (libraryItem.isCurrent)
                                 root.shelvesOpen = !root.shelvesOpen
                             else
-                                root.app.selectLibrary(libraryItem.libraryId)
+                                root.app.browser.selectLibrary(libraryItem.libraryId)
                         }
                         onRightClicked: (x, y) => {
                             libraryMenu.libraryId = libraryItem.libraryId
@@ -190,7 +190,7 @@ Rectangle {
                             width: parent.width - 32
 
                             Repeater {
-                                model: libraryItem.isCurrent ? root.app.shelves : null
+                                model: libraryItem.isCurrent ? root.app.browser.shelves : null
 
                                 ShelfRow {
                                     required property string path
@@ -201,9 +201,9 @@ Rectangle {
                                     required expanded
 
                                     width: shelfColumn.width
-                                    selected: path === root.app.currentShelf && !root.app.catalogs.active
-                                    onClicked: root.app.selectShelf(path)
-                                    onToggled: root.app.toggleShelf(path)
+                                    selected: path === root.app.browser.currentShelf && !root.app.catalogs.active
+                                    onClicked: root.app.browser.selectShelf(path)
+                                    onToggled: root.app.browser.toggleShelf(path)
                                 }
                             }
                         }
@@ -300,17 +300,17 @@ Rectangle {
 
         MenuItem {
             text: qsTr("Rescan")
-            onTriggered: root.app.rescan(libraryMenu.libraryId)
+            onTriggered: root.app.scans.rescan(libraryMenu.libraryId)
         }
 
         MenuItem {
             text: libraryMenu.watching ? qsTr("Stop watching the folder") : qsTr("Watch the folder for changes")
-            onTriggered: root.app.setWatch(libraryMenu.libraryId, !libraryMenu.watching)
+            onTriggered: root.app.libraries.setWatch(libraryMenu.libraryId, !libraryMenu.watching)
         }
 
         MenuItem {
             text: qsTr("Open folder")
-            onTriggered: root.app.openFolder(libraryMenu.libraryId)
+            onTriggered: root.app.browser.openFolder(libraryMenu.libraryId)
         }
 
         MenuItem {
@@ -352,7 +352,7 @@ Rectangle {
             IconButton {
                 iconName: "refresh"
                 toolTip: qsTr("Rescan libraries")
-                onClicked: root.app.rescanAll()
+                onClicked: root.app.scans.rescanAll()
             }
 
             IconButton {

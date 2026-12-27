@@ -33,8 +33,8 @@ def app(qapp, qtbot, tmp_path, server):
         secrets=Secrets(memory=True),
         sync_transport=httpx.MockTransport(server),
     )
-    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):
-        ctl.addLibrary(str(root), "", "folders", "epub", False)
+    with qtbot.waitSignal(ctl.scans.finished, timeout=10_000):
+        ctl.libraries.add(str(root), "", "folders", "epub", False)
     yield ctl
     ctl.shutdown()
     db.close()
