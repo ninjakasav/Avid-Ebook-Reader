@@ -42,6 +42,11 @@
     <category>Viewer</category>
   </categories>
   <releases>
+    <release version="0.2.6" date="2026-12-27">
+      <description>
+        <p>Internal changes only: nothing looks or works differently.</p>
+      </description>
+    </release>
     <release version="0.2.5" date="2026-12-27">
       <description>
         <ul>

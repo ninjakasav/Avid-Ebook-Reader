@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6 — 2026-12-27
+
+- Internal changes only: the library, catalog, sidebar and notes screens are built from
+  smaller parts. Nothing looks or works differently.
+
 ## 0.2.5 — 2026-12-27
 
 - In the scrolled layout, going on at the end of a book, or back at the start, no longer
