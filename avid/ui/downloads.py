@@ -32,6 +32,7 @@ from avid.core.downloads import (
 from avid.core.libraries import LibraryStore
 from avid.core.opds.client import DownloadCancelled, OpdsClient, OpdsError
 from avid.core.scanner import Scanner
+from avid.ui.format import size_mb
 from avid.ui.jobs import JobRunner
 from avid.ui.models import DictListModel
 
@@ -39,10 +40,6 @@ log = logging.getLogger("avid.downloads")
 RUNNING = 2
 PROGRESS_INTERVAL = 0.1  # seconds: 10 Hz
 SAVE_INTERVAL = 2.0  # seconds between writes of bytes_done to the database
-
-
-def size_mb(n: int) -> str:
-    return f"{n / 1024 / 1024:.1f}"
 
 
 class DownloadListModel(DictListModel):

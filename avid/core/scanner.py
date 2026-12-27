@@ -19,8 +19,9 @@ from dataclasses import dataclass, field
 
 from avid.core.covers import CoverCache
 from avid.core.db import Database
+from avid.core.formats import format_of
 from avid.core.libraries import LibraryStore
-from avid.core.metadata import BookMeta, MetadataError, format_of, read_metadata
+from avid.core.metadata import BookMeta, MetadataError, read_metadata
 
 # Bump when metadata readers change what they can read: files that failed before
 # are then tried again instead of waiting for them to change on disk.

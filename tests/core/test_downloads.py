@@ -17,7 +17,8 @@ from avid.core.downloads import (
     verify,
 )
 from avid.core.libraries import LibraryStore
-from avid.core.opds.catalogs import CatalogStore, Secrets
+from avid.core.opds.catalogs import CatalogStore
+from avid.core.secrets import Secrets
 from tests.core import books
 
 

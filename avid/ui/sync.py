@@ -20,7 +20,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from avid.core import kosync
 from avid.core.db import Database
 from avid.core.kosync import KosyncClient, KosyncError, Progress
-from avid.core.opds.catalogs import Secrets
+from avid.core.secrets import Secrets
 from avid.ui.jobs import JobRunner
 
 log = logging.getLogger(__name__)

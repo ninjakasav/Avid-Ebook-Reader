@@ -256,7 +256,7 @@ def test_h_and_n_use_the_last_colour(app):
     reader, notes = open_dune(app)
 
     def press(key):
-        reader.bridge.key(json.dumps({"key": key, "ctrl": False}))
+        reader.bridge.key(key)
 
     press("h")  # nothing selected: nothing happens
     assert notes.count == 0

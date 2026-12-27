@@ -10,7 +10,7 @@ from PySide6.QtCore import QUrl
 
 from avid.core.covers import CoverCache
 from avid.core.db import Database
-from avid.core.opds.catalogs import Secrets
+from avid.core.secrets import Secrets
 from avid.ui.controller import AppController
 from tests.core import books
 from tests.fixtures.feeds.servers import BY_NAME, PASSWORD, USERNAME, transport

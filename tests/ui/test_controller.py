@@ -5,7 +5,8 @@ import pytest
 
 from avid.core.covers import CoverCache
 from avid.core.db import Database
-from avid.ui.controller import AppController, palette_index
+from avid.ui.controller import AppController
+from avid.ui.format import palette_index
 from tests.core import books
 
 

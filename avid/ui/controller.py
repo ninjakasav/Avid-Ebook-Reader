@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import threading
 import time
-import zlib
 from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
@@ -17,6 +17,7 @@ from PySide6.QtGui import QDesktopServices
 
 from avid.core.covers import CoverCache
 from avid.core.db import Database
+from avid.core.formats import FORMAT_PRIORITY, format_label
 from avid.core.kosync import partial_md5
 from avid.core.libraries import (
     GROUP_BY,
@@ -29,14 +30,14 @@ from avid.core.libraries import (
     display_path,
     group_books,
 )
-from avid.core.metadata import FORMAT_PRIORITY
 from avid.core.notesync.document import BookKey, render
-from avid.core.opds.catalogs import Secrets
 from avid.core.scanner import Scanner, ScanResult, dry_run
 from avid.core.search import SearchIndex
+from avid.core.secrets import Secrets
 from avid.ui.appearance import AppearanceController
 from avid.ui.catalogs import CatalogController
 from avid.ui.downloads import DownloadController
+from avid.ui.format import count_text, cover_source, palette_index
 from avid.ui.jobs import JobRunner
 from avid.ui.models import (
     BookListModel,
@@ -49,20 +50,13 @@ from avid.ui.notesync import NoteSyncController
 from avid.ui.reader import ReaderController
 from avid.ui.sync import SyncController
 
-PALETTE_SIZE = 17
+log = logging.getLogger(__name__)
+
 WATCH_DEBOUNCE_MS = 2000
 NOTES_QUIT_MS = 4000  # how long quitting waits for a note sync
 LIVE_REFRESH_SECONDS = 1.0
 
 
-FORMAT_LABELS = {
-    "epub": "EPUB",
-    "kepub": "KEPUB",
-    "azw3": "AZW3",
-    "mobi": "MOBI",
-    "fb2": "FB2",
-    "cbz": "CBZ",
-}
 SHELF_LABELS = {"folders": "Folder", "series": "Series", "tags": "Genre", "none": ""}
 
 
@@ -86,20 +80,6 @@ SORT_LABELS = {
     "year_desc": "Newest",
     "year_asc": "Oldest",
 }
-
-
-def format_label(fmt: str) -> str:
-    return FORMAT_LABELS.get(fmt, fmt.upper())
-
-
-def palette_index(title: str) -> int:
-    return zlib.crc32(title.casefold().encode()) % PALETTE_SIZE
-
-
-def cover_source(key: str | None, directory: Path) -> str:
-    """A cached cover as a file URL. QML loads it itself: a Python image provider would
-    run on Qt's image thread, and can deadlock with the GUI thread over the GIL."""
-    return QUrl.fromLocalFile(str(directory / f"{key}.webp")).toString() if key else ""
 
 
 def to_path(path_or_url: str) -> str:
@@ -293,13 +273,13 @@ class AppController(QObject):
         current["searching"] = bool(self._query.strip())
         current["query"] = self._query
         if current["searching"]:
-            meta = [f"{shown:,} of {total:,} book" + ("" if total == 1 else "s")]
+            meta = [f"{shown:,} of {count_text(total, 'book')}"]
         else:
-            meta = [f"{shown:,} book" + ("" if shown == 1 else "s")]
+            meta = [count_text(shown, "book")]
         if row["groupBy"] in GROUP_PLURALS and self._groups:
             one, many = GROUP_PLURALS[row["groupBy"]]
             named = sum(1 for g in self._groups if g.key)
-            meta.append(f"{named:,} {one if named == 1 else many}")
+            meta.append(count_text(named, one, many))
         if not self._shelf and row["openedCount"]:
             meta.append(f"{row['openedCount']:,} opened")
         if self._shelf and row["shelfSource"] != "folders":
@@ -639,9 +619,7 @@ class AppController(QObject):
     ) -> None:
         self._scans.pop(library_id, None)
         if error is not None:
-            import traceback
-
-            traceback.print_exception(error)
+            log.error("scanning library %d failed", library_id, exc_info=error)
         if self.store.get(library_id) is None:
             return
         self._reload_libraries()

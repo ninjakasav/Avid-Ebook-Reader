@@ -29,6 +29,8 @@ from PySide6.QtWebEngineCore import (
     QWebEngineUrlSchemeHandler,
 )
 
+from avid.core.formats import suffix_of
+
 log = logging.getLogger(__name__)
 
 SCHEME = b"avid"
@@ -76,8 +78,7 @@ def mime_type(name: str) -> str:
 def book_url(book_id: int, path: str) -> str:
     """The URL the page fetches a book from. The file name keeps the real extension,
     because foliate-js tells CBZ and FB2 apart by name."""
-    name = Path(path).name.lower()
-    suffix = ".fb2.zip" if name.endswith(".fb2.zip") else Path(name).suffix
+    suffix = suffix_of(path) or Path(path).suffix.lower()
     return f"{ORIGIN}/book/{book_id}/book{suffix}"
 
 

@@ -18,7 +18,7 @@ from avid import __version__
 from avid.core import paths
 from avid.core.covers import CoverCache
 from avid.core.db import Database
-from avid.core.opds.catalogs import Secrets
+from avid.core.secrets import Secrets
 from avid.ui import web
 from avid.ui.controller import AppController
 from avid.ui.icon_provider import IconProvider

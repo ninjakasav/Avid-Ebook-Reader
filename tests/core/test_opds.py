@@ -9,13 +9,15 @@ import pytest
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.libraries import LibraryStore
+from avid.core.net import plain_http_to_public
 from avid.core.opds.atom import ParseError, parse_atom
-from avid.core.opds.catalogs import CatalogError, CatalogStore, Secrets, normalize_url
-from avid.core.opds.client import OpdsClient, OpdsError, plain_http_to_public, probe
+from avid.core.opds.catalogs import CatalogError, CatalogStore, normalize_url
+from avid.core.opds.client import OpdsClient, OpdsError, probe
 from avid.core.opds.match import LibraryIndex, norm_identifier, title_key
 from avid.core.opds.model import offer
 from avid.core.opds.opds2 import expand_template
 from avid.core.scanner import Scanner
+from avid.core.secrets import Secrets
 from tests.core import books
 from tests.fixtures.feeds.servers import BY_NAME, PASSWORD, USERNAME, transport
 

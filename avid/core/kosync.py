@@ -17,8 +17,7 @@ from typing import Any
 
 import httpx
 
-from avid import __version__
-from avid.core.opds.client import is_local_host
+from avid.core.net import USER_AGENT, ServiceError, normalize_server, plain_http_to_public
 
 DEFAULT_SERVER = "https://sync.koreader.rocks"
 ACCEPT = "application/vnd.koreader.v1+json"
@@ -57,20 +56,9 @@ def new_device_id() -> str:
     return uuid.uuid4().hex.upper()
 
 
-def normalize_server(url: str) -> str:
-    url = url.strip().rstrip("/")
-    if url and "://" not in url:
-        url = "https://" + url
-    return url
-
-
-class KosyncError(Exception):
+class KosyncError(ServiceError):
     """kind: "auth" (wrong user name or password), "exists" (registering a taken name),
     "insecure", "network", "server"."""
-
-    def __init__(self, kind: str, message: str) -> None:
-        super().__init__(message)
-        self.kind = kind
 
 
 @dataclass(frozen=True)
@@ -111,7 +99,7 @@ class KosyncClient:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.server = normalize_server(server)
-        if self.server.startswith("http://") and not is_local_host(self.server):
+        if plain_http_to_public(self.server):
             raise KosyncError(
                 "insecure", "The sync server must use https unless it's on this network."
             )
@@ -122,7 +110,7 @@ class KosyncClient:
             follow_redirects=False,
             headers={
                 "Accept": ACCEPT,
-                "User-Agent": f"Avid/{__version__}",
+                "User-Agent": USER_AGENT,
                 "x-auth-user": username,
                 "x-auth-key": key,
             },

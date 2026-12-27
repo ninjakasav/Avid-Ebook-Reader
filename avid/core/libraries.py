@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from avid.core.db import Database
-from avid.core.metadata import FORMAT_PRIORITY
+from avid.core.formats import FORMAT_PRIORITY
 from avid.core.metadata.languages import language_name
 from avid.core.reading import ReadingStore
 

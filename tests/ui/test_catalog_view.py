@@ -13,8 +13,8 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow
 from avid import app as avid_app
 from avid.core.covers import CoverCache
 from avid.core.db import Database
-from avid.core.opds.catalogs import Secrets
 from avid.core.opds.client import OpdsClient
+from avid.core.secrets import Secrets
 from avid.ui.controller import AppController
 from tests.core import books
 from tests.fixtures.feeds.servers import BY_NAME, PASSWORD, USERNAME
@@ -245,4 +245,27 @@ def test_refresh_in_the_sidebar_menu_fetches_the_feed_once(qtbot, ui, monkeypatc
         settle(qtbot, catalogs)
         assert catalogs.currentCatalogId == home
         assert fetched.count(SE.url) == expected
+    assert messages == []
+
+
+def test_browse_catalogs_from_an_empty_library(qtbot, ui, tmp_path):
+    from PySide6.QtCore import QMetaObject
+
+    window, controller, messages = ui
+    catalogs = controller.catalogs
+    (tmp_path / "Empty").mkdir()
+    with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
+        controller.addLibrary(str(tmp_path / "Empty"), "Empty", "folders", "epub", False)
+    button = find(window, "browseCatalogs")
+    qtbot.waitUntil(lambda: button.property("visible"), timeout=2000)
+    QMetaObject.invokeMethod(button, "click")
+    settle(qtbot, catalogs, 0)
+    assert find(window, "catalogTitle").property("text") == "Standard Ebooks"
+
+    for row in list(catalogs.catalogs.rows):
+        catalogs.removeCatalog(row["catalogId"])
+    qtbot.wait(100)
+    QMetaObject.invokeMethod(find(window, "browseCatalogs"), "click")
+    dialog = find(window, "addCatalogDialog")
+    qtbot.waitUntil(lambda: dialog.property("opened"), timeout=2000)
     assert messages == []

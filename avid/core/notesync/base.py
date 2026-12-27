@@ -11,16 +11,13 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import ClassVar
 
+from avid.core.net import ServiceError
 from avid.core.notesync.document import BookKey
 
 
-class NoteSyncError(Exception):
+class NoteSyncError(ServiceError):
     """kind: "auth" (the token or account was refused), "insecure" (plain http to a
     public host), "network" (unreachable), "server" (an unexpected answer)."""
-
-    def __init__(self, kind: str, message: str) -> None:
-        super().__init__(message)
-        self.kind = kind
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import ipaddress
 import logging
 import threading
 import time
@@ -20,7 +19,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from avid import __version__
+from avid.core.net import USER_AGENT, ServiceError, loggable, origin
 from avid.core.opds.atom import ParseError, parse_atom, parse_opensearch
 from avid.core.opds.model import Feed
 from avid.core.opds.opds2 import expand_template, parse_opds2
@@ -33,49 +32,15 @@ ACCEPT = (
     "application/opds+json, application/atom+xml;profile=opds-catalog;q=0.95, "
     "application/atom+xml;q=0.9, application/json;q=0.8, application/xml;q=0.5, */*;q=0.1"
 )
-USER_AGENT = f"Avid/{__version__}"
 log = logging.getLogger("avid.opds")
 
 
-def loggable(url: str) -> str:
-    """A URL for the log: host and path, without the query (it may hold keys)."""
-    parts = urlsplit(url)
-    return f"{parts.netloc}{parts.path}" + ("?…" if parts.query else "")
-
-
-class OpdsError(Exception):
+class OpdsError(ServiceError):
     """A catalog couldn't be read. `kind` says why: auth, network, http or format."""
 
     def __init__(self, kind: str, message: str, status: int | None = None) -> None:
-        super().__init__(message)
-        self.kind = kind
+        super().__init__(kind, message)
         self.status = status
-
-
-def origin(url: str) -> tuple[str, str, int | None]:
-    parts = urlsplit(url)
-    port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
-    return (parts.scheme.lower(), (parts.hostname or "").lower(), port)
-
-
-def is_local_host(url: str) -> bool:
-    """Hosts on the local network: localhost, *.local, *.home.arpa, *.lan, and private,
-    loopback or link-local addresses."""
-    host = (urlsplit(url).hostname or "").lower().rstrip(".")
-    if host in ("localhost",) or host.endswith(
-        (".localhost", ".local", ".home.arpa", ".lan", ".internal")
-    ):
-        return True
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return "." not in host and bool(host)  # a bare machine name
-    return address.is_private or address.is_loopback or address.is_link_local
-
-
-def plain_http_to_public(url: str) -> bool:
-    """Credentials would cross the internet unencrypted."""
-    return urlsplit(url).scheme.lower() == "http" and not is_local_host(url)
 
 
 class _SameOriginBasic(httpx.Auth):

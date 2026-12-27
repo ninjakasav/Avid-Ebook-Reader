@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt
+from PySide6.QtGui import QWindow
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
@@ -258,3 +259,46 @@ def test_a_page_turn_closes_the_highlight_menu(qtbot, window):  # noqa: F811
     qtbot.waitUntil(lambda: notes.menu.get("kind") == "highlight", timeout=5000)
     reader.next()
     qtbot.waitUntil(lambda: notes.menu == {}, timeout=5000)
+
+
+SHORTCUT_JS = """
+(() => {
+    const { doc } = document.querySelector('foliate-view').renderer.getContents()[0]
+    const press = init => {
+        const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+        doc.body.dispatchEvent(event)
+        return event.defaultPrevented
+    }
+    document.title = 'passed on ' + [
+        press({ key: 'b', ctrlKey: true }),
+        press({ key: 'B', ctrlKey: true }),                  // Caps Lock
+        press({ key: '+', ctrlKey: true, shiftKey: true }),  // Shift only types the +
+        press({ key: 'N', ctrlKey: true, shiftKey: true }),
+        press({ key: 'n', ctrlKey: true }),                  // needs Shift
+        press({ key: 'x', ctrlKey: true }),
+    ].join()
+})()
+"""
+
+
+def test_shortcuts_work_from_the_page_and_from_the_interface(qtbot, window):  # noqa: F811
+    controller, win = window(("Keys", BODY))
+    reader, _ = open_book(qtbot, controller, "Keys")
+    qtbot.wait(300)
+    actions: list[str] = []
+    reader.actionRequested.connect(actions.append)
+    title = run(qtbot, win, SHORTCUT_JS, lambda t: t.startswith("passed on"))
+    assert title == "passed on true,true,true,true,false,false"
+    qtbot.waitUntil(lambda: len(actions) == 4, timeout=3000)
+    assert actions == ["bookmark", "bookmark", "bigger", "notes"]
+
+    # With the keyboard outside the page, ReaderView.qml listens for the same keys.
+    win.contentItem().forceActiveFocus()
+    size = reader.fontSize
+    QTest.keyClick(win, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)
+    qtbot.waitUntil(lambda: reader.fontSize < size, timeout=3000)
+    QTest.keyClick(win, Qt.Key.Key_F11)
+    qtbot.waitUntil(lambda: win.visibility() == QWindow.Visibility.FullScreen, timeout=3000)
+    win.contentItem().forceActiveFocus()
+    QTest.keyClick(win, Qt.Key.Key_Escape)
+    qtbot.waitUntil(lambda: not reader.active, timeout=3000)

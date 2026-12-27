@@ -6,12 +6,14 @@ from pathlib import Path
 
 import pytest
 
+from avid.core.annotations import COLORS
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.ui import reader as reader_module
 from avid.ui import web
 from avid.ui.controller import AppController
-from avid.ui.reader import KEY_ACTIONS, THEMES, ReaderController, bookmark_label, step
+from avid.ui.notes import HIGHLIGHTS
+from avid.ui.reader import THEMES, ReaderController, bookmark_label, step
 from tests.core import books
 
 THEME_QML = Path(__file__).resolve().parents[2] / "avid" / "qml" / "Avid" / "DesignTokens.qml"
@@ -153,7 +155,10 @@ def test_settings_are_remembered(app):
     assert log[0] == ("layout", {"mode": "scroll"})
     assert log[1][0] == "theme" and log[1][1]["page"] == THEMES["sepia"]["page"]
     font = {"family": "book", "size": 17, "lineHeight": 1.62, "override": True, "width": 720}
-    assert log[-1] == ("font", font)
+    name, args = log[-1]
+    assert name == "font" and {k: args[k] for k in font} == font and args["stack"] == ""
+    reader.setFontFamily("Inter")
+    assert log[-1][1]["stack"] == '"Inter", sans-serif'
     again = ReaderController(app.db)
     assert again.layout == "scroll" and again.themeName == "sepia"
     assert again.fontSize == 17 and again.overrideFonts
@@ -173,10 +178,23 @@ def test_column_width_steps_and_is_remembered(app):
 def test_keys_from_the_page_become_actions(app):
     actions: list[str] = []
     app.reader.actionRequested.connect(actions.append)
-    for key, ctrl in (("Escape", False), ("b", True), ("=", True), ("F11", False), ("x", True)):
-        app.reader.bridge.key(json.dumps({"key": key, "ctrl": ctrl}))
-    assert actions == ["back", "bookmark", "bigger", "fullScreen"]
-    assert set(KEY_ACTIONS.values()) >= {"back", "bookmark", "search", "page"}
+    for key in ("escape", "ctrl+b", "ctrl+=", "f11", "ctrl+x", "ctrl+shift+n", "tab"):
+        app.reader.bridge.key(key)
+    assert actions == ["back", "bookmark", "bigger", "fullScreen", "notes", "selectionMenu"]
+
+
+def test_every_shortcut_has_an_action_in_the_view(app):
+    view = (web.WEB_DIR.parent / "qml" / "Avid" / "ReaderView.qml").read_text()
+    for shortcut in app.reader.shortcuts:
+        assert f'case "{shortcut["action"]}":' in view, shortcut["action"]
+
+
+def test_the_page_gets_the_highlight_colours_for_its_paper(app):
+    assert set(HIGHLIGHTS) == set(COLORS)
+    log = sent(app.reader)
+    for theme, shade in (("oled", 1), ("sepia", 0)):
+        app.reader.setTheme(theme)
+        assert log[-1][1]["highlights"]["blue"] == HIGHLIGHTS["blue"][shade]
 
 
 def test_the_book_s_own_fonts_are_the_default(app):
@@ -264,27 +282,20 @@ def test_oled_is_true_black_with_visible_strips():
 
 
 def test_every_font_choice_is_bundled_with_its_license():
-    """Each family in the menu has @font-face rules in reader.js whose files exist."""
-    import re
+    from avid.ui.fonts import FAMILIES
+    from avid.ui.web import FONTS_DIR
 
-    from avid.ui.reader import FONT_FAMILIES
-    from avid.ui.web import FONTS_DIR, WEB_DIR
-
-    script = (WEB_DIR / "reader.js").read_text()
-    faces = re.findall(r"\['([^']+)', '([^']+\.(?:ttf|otf))'", script)
-    assert faces
-    for _family, file in faces:
-        assert (FONTS_DIR / file).is_file(), file
-    covered = {family for family, _ in faces}
-    for value, _label in FONT_FAMILIES[1:]:
-        assert value in covered, value
-        source = {"Avid Serif": "Merriweather"}.get(value, value)  # cut from Merriweather
-        assert list(FONTS_DIR.glob(f"OFL-{source.replace(' ', '')}.txt")), value
+    for family in FAMILIES:
+        assert family.faces, family.name
+        for file, _weight, _style in family.faces:
+            assert (FONTS_DIR / file).is_file(), file
+        source = {"Avid Serif": "Merriweather"}.get(family.name, family.name)  # cut from it
+        assert list(FONTS_DIR.glob(f"OFL-{source.replace(' ', '')}.txt")), family.name
 
 
 def test_bundled_fonts_load_in_qt(qapp):
     from avid import app as avid_app
-    from avid.ui.reader import FONT_FAMILIES
+    from avid.ui.fonts import FAMILIES
 
     families = avid_app.load_fonts()
-    assert {value for value, _ in FONT_FAMILIES[1:]} <= families
+    assert {f.name for f in FAMILIES} <= families

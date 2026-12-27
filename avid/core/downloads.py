@@ -18,19 +18,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from avid.core.db import Database
+from avid.core.formats import BY_NAME
 
 STATES = ("queued", "active", "failed", "done", "cancelled")
 MAX_BYTES = 1024 * 1024 * 1024  # 1 GB: larger than any book or comic volume
 NAME_LIMIT = 120  # characters per path part, before the extension
 ROOT_FOLDER = "OPDS"
-EXTENSIONS = {
-    "epub": ".epub",
-    "kepub": ".kepub",
-    "azw3": ".azw3",
-    "mobi": ".mobi",
-    "fb2": ".fb2",
-    "cbz": ".cbz",
-}
 # A login page or error page sent with a 200 is the usual wrong answer.
 REFUSED_TYPES = ("text/html", "application/xhtml+xml", "application/json", "text/plain")
 RESERVED = {
@@ -88,7 +81,7 @@ def destination(root: Path, catalog_name: str, title: str, authors: str, fmt: st
     OPDS/<catalog>/<Author> - <Title>.<ext>, with " (2)" and so on when it's taken."""
     folder = Path(ROOT_FOLDER) / safe_part(catalog_name, "Catalog", 60)
     stem = file_stem(title, authors)
-    ext = EXTENSIONS.get(fmt, ".bin")
+    ext = BY_NAME[fmt].suffixes[0] if fmt in BY_NAME else ".bin"
     for n in range(1, 1000):
         name = f"{stem}{ext}" if n == 1 else f"{stem} ({n}){ext}"
         rel = folder / name
@@ -118,7 +111,7 @@ def verify(path: Path, fmt: str, content_type: str) -> str:
         if not is_zip:
             raise DownloadError("not an EPUB file")
         _check_zip(path, need="mimetype" if fmt == "epub" else None)
-        return EXTENSIONS[fmt]
+        return BY_NAME[fmt].suffixes[0]
     if fmt == "cbz":
         if not is_zip:
             raise DownloadError("not a CBZ file")
@@ -127,7 +120,7 @@ def verify(path: Path, fmt: str, content_type: str) -> str:
     if fmt in ("mobi", "azw3"):
         if head[60:68] not in (b"BOOKMOBI", b"TEXtREAd"):
             raise DownloadError("not a Kindle (MOBI/AZW3) file")
-        return EXTENSIONS[fmt]
+        return BY_NAME[fmt].suffixes[0]
     if fmt == "fb2":
         if is_zip:
             _check_zip(path)

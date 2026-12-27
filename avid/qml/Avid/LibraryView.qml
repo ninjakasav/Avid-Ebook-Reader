@@ -34,6 +34,7 @@ Item {
     signal removeRequested(int libraryId, string name)
     signal locateRequested(int libraryId)
     signal showFilesRequested(int libraryId)
+    signal browseCatalogsRequested
 
     readonly property int cardWidth: 168
     readonly property int cardHeight: 302
@@ -542,8 +543,9 @@ Item {
 
             Button {
                 kind: "ghost"
+                objectName: "browseCatalogs"
                 text: qsTr("Browse catalogs")
-                enabled: false   // catalogs arrive in M3
+                onClicked: root.browseCatalogsRequested()
             }
         }
     }

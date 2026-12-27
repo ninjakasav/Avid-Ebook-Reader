@@ -30,7 +30,8 @@ const state = {
     view: null,
     layout: 'two',
     theme: null,
-    font: { family: 'book', size: 16.5, lineHeight: 1.62, override: false, width: 720 },
+    font: {},                // from Python's `font` command, sent before any book
+    keys: new Set(),         // shortcuts to pass on, as 'ctrl+b'
     title: '',
     bookmarks: [],
     annotations: new Map(),  // cfi → { cfi, color }
@@ -55,35 +56,10 @@ const fail = message => {
 
 // -- styles injected into each book document -------------------------------------------
 
-const fontFaces = () => [
-    ['Avid Serif', 'AvidSerif-Regular.ttf', 400, 'normal'],
-    ['Avid Serif', 'AvidSerif-Bold.ttf', 700, 'normal'],
-    ['Avid Serif', 'AvidSerif-Italic.ttf', 400, 'italic'],
-    ['Inter', 'Inter-Regular.ttf', 400, 'normal'],
-    ['Inter', 'Inter-Medium.ttf', 500, 'normal'],
-    ['Inter', 'Inter-SemiBold.ttf', 600, 'normal'],
-    ['Inter', 'Inter-Bold.ttf', 700, 'normal'],
-    // Variable fonts: one file covers a range of weights.
-    ['Literata', 'Literata.ttf', '200 900', 'normal'],
-    ['Literata', 'Literata-Italic.ttf', '200 900', 'italic'],
-    ['EB Garamond', 'EBGaramond.ttf', '400 800', 'normal'],
-    ['EB Garamond', 'EBGaramond-Italic.ttf', '400 800', 'italic'],
-    ['Atkinson Hyperlegible', 'AtkinsonHyperlegible-Regular.ttf', 400, 'normal'],
-    ['Atkinson Hyperlegible', 'AtkinsonHyperlegible-Bold.ttf', 700, 'normal'],
-    ['Atkinson Hyperlegible', 'AtkinsonHyperlegible-Italic.ttf', 400, 'italic'],
-    ['Atkinson Hyperlegible', 'AtkinsonHyperlegible-BoldItalic.ttf', 700, 'italic'],
-    ['OpenDyslexic', 'OpenDyslexic-Regular.otf', 400, 'normal'],
-    ['OpenDyslexic', 'OpenDyslexic-Bold.otf', 700, 'normal'],
-    ['OpenDyslexic', 'OpenDyslexic-Italic.otf', 400, 'italic'],
-    ['OpenDyslexic', 'OpenDyslexic-BoldItalic.otf', 700, 'italic'],
-].map(([family, file, weight, style]) => `@font-face { font-family: "${family}";
+// The fonts, colours and keys come from Python (fonts.py, notes.py, shortcuts.py).
+const fontFaces = () => (state.font.faces ?? []).map(({ family, file, weight, style }) =>
+    `@font-face { font-family: "${family}";
     src: url("${ORIGIN}/fonts/${file}"); font-weight: ${weight}; font-style: ${style}; }`).join('\n')
-
-const SANS = new Set(['Inter', 'Atkinson Hyperlegible', 'OpenDyslexic'])
-
-// null for "book": keep the publisher's fonts.
-const familyStack = family => !family || family === 'book' ? null
-    : `"${family}", ${SANS.has(family) ? 'sans-serif' : 'serif'}`
 
 // Monospaced text keeps the book's font even when "Override book fonts" is on: code
 // elements and everything in them, and whatever the book's CSS sets in a monospaced
@@ -127,7 +103,7 @@ html {
     font-size: ${f.size}px;
     line-height: ${f.lineHeight};
 }
-${familyStack(f.family) ? `body { font-family: ${familyStack(f.family)}; }` : ''}
+${f.stack ? `body { font-family: ${f.stack}; }` : ''}
 p, li, blockquote, dd {
     line-height: ${f.lineHeight};
     text-align: justify;
@@ -141,10 +117,10 @@ p, li, blockquote, dd {
 html {
     color-scheme: normal;
     background: transparent !important;
-    color: ${t.ink ?? '#2B2723'} !important;
+    color: ${t.ink} !important;
 }
 body {
-    color: ${t.ink ?? '#2B2723'} !important;
+    color: ${t.ink} !important;
     background: transparent !important;
     ${scroll ? 'padding-top: 56px !important; padding-bottom: 64px !important;' : ''}
 }
@@ -152,7 +128,7 @@ body *:not(a, a *) {
     color: inherit !important;
     background-color: transparent !important;
 }
-a, a * { color: ${t.link ?? t.ink ?? '#2B2723'} !important; }
+a, a * { color: ${t.link ?? t.ink} !important; }
 /* Nothing may stick out of its column: long words wrap, and fixed-width blocks,
    images, tables and code shrink to fit. */
 body { overflow-wrap: break-word; }
@@ -161,11 +137,11 @@ img, video { height: auto !important; object-fit: contain; }
 pre { white-space: pre-wrap !important; }
 table { table-layout: auto !important; }
 ::selection { background: ${t.selection ?? 'rgba(217, 160, 60, .35)'}; }
-hr { border-color: ${t.rule ?? '#D5CDBE'} !important; }
+hr { border-color: ${t.rule} !important; }
 ${f.override ? `
 html { font-size: ${f.size}px !important; }
-${familyStack(f.family) ? `body, body *:not(${MONO_SELECTOR}) {
-    font-family: ${familyStack(f.family)} !important;
+${f.stack ? `body, body *:not(${MONO_SELECTOR}) {
+    font-family: ${f.stack} !important;
 }` : ''}
 p, li, blockquote, dd, div {
     line-height: ${f.lineHeight} !important;
@@ -211,15 +187,13 @@ const applyLayout = () => {
     r.setAttribute('flow', l.flow)
     r.setAttribute('max-column-count', String(l.columns))
     // foliate pads each column with half the gap on both sides; the setting is the text.
-    r.setAttribute('max-inline-size', `${columnWidth() + l.gapPx}px`)
+    r.setAttribute('max-inline-size', `${state.font.width + l.gapPx}px`)
     r.setAttribute('margin', `${l.margin}px`)
     // No sliding between pages; turn() fades instead.
     r.removeAttribute('animated')
     updateGap()
     applyStyles()
 }
-
-const columnWidth = () => Math.min(Math.max(Number(state.font.width) || 720, 360), 1400)
 
 // foliate sets the column gap as a share of the view; keep it at a fixed width.
 const updateGap = () => {
@@ -228,7 +202,7 @@ const updateGap = () => {
     const l = LAYOUTS[state.layout]
     if (!l.gapPx) { r.setAttribute('gap', '0%'); return }
     const width = $('book').clientWidth
-    const size = Math.min(width, (columnWidth() + l.gapPx) * l.columns)
+    const size = Math.min(width, (state.font.width + l.gapPx) * l.columns)
     const pct = 100 * l.gapPx / (size + l.gapPx)
     r.setAttribute('gap', `${pct.toFixed(3)}%`)
 }
@@ -284,15 +258,11 @@ const fillMarginals = () => {
 
 // -- highlights --------------------------------------------------------------------------
 
-// The four highlight colours, a light and a dark shade: multiplied into light paper,
-// laid over dark paper.
-const HIGHLIGHTS = {
-    yellow: ['#E8C34A', '#C9A53A'],
-    green:  ['#7FBF6A', '#5E9A4E'],
-    blue:   ['#6FA8DC', '#4F86BC'],
-    pink:   ['#E08AB0', '#B8668C'],
+// Multiplied into light paper, laid over dark paper; the theme has the shades for its own.
+const highlightColor = color => {
+    const shades = state.theme?.highlights ?? {}
+    return shades[color] ?? shades.yellow
 }
-const highlightColor = color => (HIGHLIGHTS[color] ?? HIGHLIGHTS.yellow)[state.theme?.dark ? 1 : 0]
 
 const styleHighlights = () => {
     const view = state.view
@@ -536,6 +506,14 @@ const watchKeys = target => target.addEventListener('keydown', onKey, true)
 
 // Page keys are handled here so the book document never scrolls on its own;
 // the rest go to Python, which decides what they mean.
+// The shortcut a key press stands for, or undefined. Shift may only be how the character
+// is typed (Ctrl and + on many keyboards), so without a Shift shortcut it is ignored.
+const shortcutFor = (key, mod, shift) => {
+    const prefix = mod ? 'ctrl+' : ''
+    const name = key.toLowerCase()
+    return [shift ? `${prefix}shift+${name}` : '', prefix + name].find(k => state.keys.has(k))
+}
+
 const onKey = event => {
     const view = state.view
     const { key, ctrlKey, metaKey, altKey, shiftKey } = event
@@ -545,13 +523,13 @@ const onKey = event => {
     let handled = true
     // With text selected, H highlights it and N opens a note on it; Tab goes to the menu.
     const menuKey = !state.menu || mod || altKey ? ''
-        : key === 'Tab' ? key
+        : key === 'Tab' ? 'tab'
         : key.toLowerCase() === 'n' || (key.toLowerCase() === 'h' && state.menu === 'selection') ? key.toLowerCase()
         : ''
     if (menuKey) {
         event.preventDefault()
         event.stopPropagation()
-        send('key', { key: menuKey, ctrl: false, shift: shiftKey, alt: false })
+        send('key', menuKey)
         return
     }
     if (!view) handled = false
@@ -570,13 +548,11 @@ const onKey = event => {
         event.stopPropagation()
         return
     }
-    const forwarded = key === 'Escape' || key === 'F11'
-        || (mod && ['b', 'B', '=', '+', '-', '_', '0', 'f', 'F', 'g', 'G'].includes(key))
-        || (mod && shiftKey && (key === 'n' || key === 'N'))
-    if (forwarded) {
+    const shortcut = shortcutFor(key, mod, shiftKey)
+    if (shortcut) {
         event.preventDefault()
         event.stopPropagation()
-        send('key', { key, ctrl: mod, shift: shiftKey, alt: altKey })
+        send('key', shortcut)
     }
 }
 
@@ -611,7 +587,7 @@ const openBook = async ({ url, position, fraction, title }) => {
         const { color, note, once = f => f } = annotation
         if (note) {
             const place = noteRange(doc, range)
-            draw(once(() => Overlayer.outline(firstLine(place), { color: state.theme?.accent ?? '#D9A03C', width: 2 })))
+            draw(once(() => Overlayer.outline(firstLine(place), { color: state.theme?.accent, width: 2 })))
         } else draw(once(rects => Overlayer.highlight(rects, { color: highlightColor(color) })))
     })
     view.addEventListener('create-overlay', () => drawAll())
@@ -734,6 +710,7 @@ const commands = {
         if (state.font.width !== width) applyLayout()
         else applyStyles()
     },
+    keys: ({ items }) => { state.keys = new Set(items) },
     annotations: ({ items }) => setAnnotations(items),
     clearSelection: () => clearSelection(),
     bookmarks: ({ items }) => {

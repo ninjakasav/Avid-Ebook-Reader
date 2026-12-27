@@ -14,11 +14,6 @@ FocusScope {
     readonly property var menu: notes.menu
     readonly property bool onHighlight: menu.kind === "highlight"
 
-    // The highlight colours as the sidebar draws them (reader.js has the page's).
-    readonly property var swatches: ({
-        yellow: "#E8C34A", green: "#7FBF6A", blue: "#6FA8DC", pink: "#E08AB0"
-    })
-
     // Tab in the page: the keyboard goes to the first colour.
     function focusFirst() {
         const first = swatchRepeater.itemAt(0)
@@ -116,7 +111,7 @@ FocusScope {
                         width: 20
                         height: 20
                         radius: 10
-                        color: root.swatches[swatch.modelData]
+                        color: root.notes.swatches[swatch.modelData]
                     }
                 }
             }

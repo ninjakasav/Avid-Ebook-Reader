@@ -262,7 +262,7 @@ def test_changing_the_layout_while_a_section_loads_raises_no_page_error(qtbot, w
 
 
 def test_each_reading_font_loads_in_the_page(qtbot, window):
-    from avid.ui.reader import FONT_FAMILIES
+    from avid.ui.fonts import FAMILIES
 
     controller, win = window(("Fonts", PARAGRAPH * 20))
     reader, _ = open_book(qtbot, controller, "Fonts")
@@ -273,7 +273,7 @@ def test_each_reading_font_loads_in_the_page(qtbot, window):
         "Atkinson Hyperlegible": "AtkinsonHyperlegible-Regular.ttf",
         "OpenDyslexic": "OpenDyslexic-Regular.otf",
     }
-    assert set(files) <= {value for value, _ in FONT_FAMILIES}
+    assert set(files) <= {f.name for f in FAMILIES}
     for family, file in files.items():
         reader.setFontFamily(family)
         qtbot.waitUntil(

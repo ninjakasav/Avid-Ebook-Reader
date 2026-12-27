@@ -23,10 +23,20 @@ from PySide6.QtGui import QDesktopServices
 
 from avid.core import paths
 from avid.core.db import Database
-from avid.core.opds.catalogs import Catalog, CatalogError, CatalogStore, Secrets, default_name
-from avid.core.opds.client import OpdsClient, OpdsError, loggable, plain_http_to_public, probe
+from avid.core.formats import format_label
+from avid.core.net import loggable, plain_http_to_public
+from avid.core.opds.catalogs import (
+    Catalog,
+    CatalogError,
+    CatalogStore,
+    default_name,
+    normalize_url,
+)
+from avid.core.opds.client import OpdsClient, OpdsError, probe
 from avid.core.opds.match import LibraryIndex
 from avid.core.opds.model import Feed, NavEntry, Publication, offer
+from avid.core.secrets import Secrets
+from avid.ui.format import count_text, file_url, palette_index, size_text
 from avid.ui.jobs import JobRunner
 
 if TYPE_CHECKING:
@@ -37,28 +47,6 @@ SHELF_SIZE = 10
 log = logging.getLogger("avid.opds")
 LOCKED_SAVED = "The server rejected the saved password."
 LOCKED_NONE = "This catalog asks you to sign in."
-FORMAT_NAMES = {
-    "epub": "EPUB",
-    "kepub": "KEPUB",
-    "azw3": "AZW3",
-    "mobi": "MOBI",
-    "fb2": "FB2",
-    "cbz": "CBZ",
-}
-
-
-def palette_index(title: str) -> int:
-    import zlib
-
-    return zlib.crc32(title.casefold().encode()) % 17
-
-
-def size_text(size: int | None) -> str:
-    if not size:
-        return ""
-    if size >= 1024 * 1024:
-        return f"{size / 1024 / 1024:.1f} MB"
-    return f"{max(1, round(size / 1024))} KB"
 
 
 class CatalogListModel(DictListModel):
@@ -229,13 +217,13 @@ class CatalogController(QObject):
         assert feed is not None
         if feed.kind == "navigation":
             n = self._nav.count
-            return f"{n:,} section" + ("" if n == 1 else "s")
+            return count_text(n, "section")
         shown = self._pubs.count
         total = feed.total
         if total is None:
-            text = f"{shown:,} book" + ("" if shown == 1 else "s")
+            text = count_text(shown, "book")
             return text + (" so far" if top.next_url else "")
-        text = f"{total:,} book" + ("" if total == 1 else "s")
+        text = count_text(total, "book")
         if feed.items_per_page and total > feed.items_per_page:
             pages = math.ceil(total / feed.items_per_page)
             text += f" · page {min(top.pages_loaded, pages)} of {pages}"
@@ -290,7 +278,7 @@ class CatalogController(QObject):
             return {"coverSource": "", "coverKey": "", "coverUrl": ""}
         key = self._cover_key(url)
         found = self._cover_file(key)
-        source = QUrl.fromLocalFile(str(found)).toString() if found else ""
+        source = file_url(found)
         return {"coverSource": source, "coverKey": key, "coverUrl": url}
 
     def _want_covers(self, catalog_id: int, rows: list[dict[str, Any]]) -> None:
@@ -340,7 +328,7 @@ class CatalogController(QObject):
         if path is None:
             self._cover_failed.add(key)
             return
-        source = QUrl.fromLocalFile(str(path)).toString()
+        source = file_url(path)
         self._pubs.update_where("coverKey", key, coverSource=source)
         self._shelf.update_where("coverKey", key, coverSource=source)
 
@@ -374,8 +362,6 @@ class CatalogController(QObject):
     @Slot(str, str, str)
     def testConnection(self, url: str, username: str, password: str) -> None:
         """Probe a feed for the add dialog; answers with connectionTested."""
-        from avid.core.opds.catalogs import normalize_url
-
         self._test_token += 1
         token = self._test_token
         try:
@@ -393,7 +379,7 @@ class CatalogController(QObject):
             if result.ok:
                 parts = ["Connected", result.version]
                 if result.count:
-                    parts.append(f"{result.count:,} books")
+                    parts.append(count_text(result.count, "book"))
                 summary = " · ".join(parts)
             self.connectionTested.emit(
                 {
@@ -811,9 +797,7 @@ class CatalogController(QObject):
         if generation != self._generation:
             return
         if not isinstance(exc, OpdsError):
-            import traceback
-
-            traceback.print_exception(exc)
+            log.error("reading a catalog failed", exc_info=exc)
             self._fail("network", "Something went wrong reading this catalog.")
             return
         browse = self._browse
@@ -873,7 +857,6 @@ class CatalogController(QObject):
             o = offer(pub)
             book_id = index.find(pub)
             action = "inLibrary" if book_id is not None else o.action
-            fmt = FORMAT_NAMES.get(o.format, o.format.upper())
             pub_id = pub.id or f"{catalog_id}:{i}:{pub.title}"
             state, fraction = ("", 0.0)
             if self.downloads is not None and action == "download":
@@ -886,7 +869,9 @@ class CatalogController(QObject):
                     **self._cover_fields(pub.thumb_url or pub.cover_url),
                     "paletteIndex": palette_index(pub.title),
                     "action": action,
-                    "formatText": " · ".join(x for x in (fmt, size_text(o.size)) if x),
+                    "formatText": " · ".join(
+                        x for x in (format_label(o.format), size_text(o.size)) if x
+                    ),
                     "href": o.href if o.action == "download" else "",
                     "pageUrl": o.href if o.action == "purchase" else "",
                     "bookId": book_id if book_id is not None else -1,

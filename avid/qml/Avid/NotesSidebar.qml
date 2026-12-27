@@ -16,10 +16,6 @@ Rectangle {
     signal exportRequested
     signal navigated  // an entry was clicked: give the page its focus back
 
-    readonly property var swatches: ({
-        yellow: "#E8C34A", green: "#7FBF6A", blue: "#6FA8DC", pink: "#E08AB0"
-    })
-
     function edit(uid: string) {
         editingUid = uid
         const row = notes.indexOf(uid)
@@ -209,7 +205,7 @@ Rectangle {
                     width: 3
                     height: Math.min(content.height, entry.quote.length > 0 ? quoteText.height : content.height)
                     radius: 1.5
-                    color: entry.kind === "highlight" ? root.swatches[entry.color] : Theme.borderMarker
+                    color: entry.kind === "highlight" ? root.notes.swatches[entry.color] : Theme.borderMarker
                 }
 
                 Column {

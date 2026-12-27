@@ -14,10 +14,9 @@ from typing import Any
 
 import httpx
 
-from avid import __version__
+from avid.core import net
 from avid.core.notesync.base import NoteService, NoteSyncError, RemoteNote
 from avid.core.notesync.document import BookKey
-from avid.core.opds.client import is_local_host
 
 TIMEOUT = httpx.Timeout(20.0, connect=5.0)
 MAX_RESPONSE = 4 * 1024 * 1024
@@ -25,10 +24,8 @@ NOTE_TYPE = 1  # 0 is a "blinko" (a short note), 1 a note, 2 a to-do
 
 
 def normalize_server(url: str) -> str:
-    url = url.strip().rstrip("/")
-    if url and "://" not in url:
-        url = "https://" + url
-    return url.removesuffix("/api").rstrip("/")
+    """The server's address, without the /api people may copy along with it."""
+    return net.normalize_server(url).removesuffix("/api").rstrip("/")
 
 
 def _id(value: Any) -> str:
@@ -56,7 +53,7 @@ class BlinkoService(NoteService):
         self.server = normalize_server(server)
         if not self.server:
             raise NoteSyncError("server", "Enter the address of your Blinko server.")
-        if self.server.startswith("http://") and not is_local_host(self.server):
+        if net.plain_http_to_public(self.server):
             raise NoteSyncError(
                 "insecure", "The Blinko server must use https unless it's on this network."
             )
@@ -69,7 +66,7 @@ class BlinkoService(NoteService):
             headers={
                 "Accept": "application/json",
                 "Authorization": f"Bearer {token}",
-                "User-Agent": f"Avid/{__version__}",
+                "User-Agent": net.USER_AGENT,
             },
         )
 

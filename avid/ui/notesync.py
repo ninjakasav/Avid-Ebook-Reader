@@ -22,7 +22,7 @@ from avid.core.annotations import Annotation, AnnotationStore
 from avid.core.db import Database
 from avid.core.notesync.document import DEFAULT_TAG, BookKey, parse, render
 from avid.core.notesync.merge import merge
-from avid.core.opds.catalogs import Secrets
+from avid.core.secrets import Secrets
 from avid.ui.jobs import JobRunner
 
 log = logging.getLogger(__name__)

@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from avid.core.metadata import FORMAT_PRIORITY
+from avid.core.formats import FORMAT_BY_MIME, FORMAT_PRIORITY
 
 ACQUISITION = "http://opds-spec.org/acquisition"
 OPEN_ACCESS = f"{ACQUISITION}/open-access"
@@ -15,24 +15,6 @@ SORT_NEW = "http://opds-spec.org/sort/new"
 SORT_POPULAR = "http://opds-spec.org/sort/popular"
 FACET = "http://opds-spec.org/facet"
 
-# Book types Avid can open, by format. Servers spell some of them several ways.
-MIME_FORMATS = {
-    "application/epub+zip": "epub",
-    "application/kepub+zip": "kepub",
-    "application/x-kobo-epub+zip": "kepub",
-    "application/x-mobipocket-ebook": "mobi",
-    "application/x-mobi8-ebook": "azw3",
-    "application/vnd.amazon.ebook": "azw3",
-    "application/vnd.amazon.mobi8-ebook": "azw3",
-    "application/x-fictionbook+xml": "fb2",
-    "application/fb2": "fb2",
-    "text/fb2+xml": "fb2",
-    "application/fb2+zip": "fb2",
-    "application/x-zip-compressed-fb2": "fb2",
-    "application/vnd.comicbook+zip": "cbz",
-    "application/x-cbz": "cbz",
-    "application/x-cbr": "",  # RAR comics: not supported
-}
 DRM_TYPES = {
     "application/vnd.adobe.adept+xml",
     "application/vnd.readium.lcp.license.v1.0+json",
@@ -45,7 +27,7 @@ def base_mime(mime: str | None) -> str:
 
 
 def format_of_mime(mime: str | None) -> str:
-    return MIME_FORMATS.get(base_mime(mime), "")
+    return FORMAT_BY_MIME.get(base_mime(mime), "")
 
 
 def is_catalog_type(mime: str | None) -> bool:

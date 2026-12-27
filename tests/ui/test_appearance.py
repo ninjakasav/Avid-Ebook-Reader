@@ -11,7 +11,7 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow
 from avid import app as avid_app
 from avid.core.covers import CoverCache
 from avid.core.db import Database
-from avid.core.opds.catalogs import Secrets
+from avid.core.secrets import Secrets
 from avid.ui import appearance as ap
 from avid.ui.controller import AppController
 from tests.core import books

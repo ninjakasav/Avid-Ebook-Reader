@@ -9,6 +9,8 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
+log = logging.getLogger("avid.jobs")
+
 
 class _Invoker(QObject):
     """Lives in the GUI thread. Callables emitted from any thread run there."""
@@ -24,7 +26,7 @@ class _Invoker(QObject):
         try:
             fn()
         except Exception:
-            logging.getLogger("avid.jobs").exception("a job's result handler failed")
+            log.exception("a job's result handler failed")
 
 
 class JobRunner(QObject):
@@ -51,9 +53,7 @@ class JobRunner(QObject):
                 if on_error is not None:
                     self.on_gui(lambda err=exc, cb=on_error: cb(err))
                 else:
-                    import traceback
-
-                    traceback.print_exception(exc)
+                    log.error("a job failed", exc_info=exc)
                 return
             if on_done is not None:
                 self.on_gui(lambda cb=on_done: cb(value))

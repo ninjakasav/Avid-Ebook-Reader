@@ -140,6 +140,7 @@ Window {
                 unreadableDialog.files = Backend.app.unreadableFiles(libraryId)
                 unreadableDialog.open()
             }
+            onBrowseCatalogsRequested: appWindow.browseCatalogs()
         }
     }
 
@@ -149,6 +150,15 @@ Window {
         CatalogView {
             onSignInRequested: (catalogId) => appWindow.signIn(catalogId)
         }
+    }
+
+    // The first catalog, or adding one when there is none yet.
+    function browseCatalogs() {
+        const catalogs = Backend.app.catalogs
+        if (catalogs.catalogs.count > 0)
+            catalogs.selectCatalog(catalogs.catalogs.get(0).catalogId)
+        else
+            addCatalogDialog.open()
     }
 
     function signIn(catalogId: int) {
@@ -253,6 +263,7 @@ Window {
 
     Shortcut {
         sequences: [StandardKey.FullScreen]
+        enabled: !Backend.app.reader.active   // the reader has its own; two would cancel out
         onActivated: appWindow.visibility === Window.FullScreen ? appWindow.showNormal() : appWindow.showFullScreen()
     }
 }

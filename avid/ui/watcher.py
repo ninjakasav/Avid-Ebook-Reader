@@ -9,7 +9,7 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 from watchdog.observers.api import ObservedWatch
 
-from avid.core.metadata import format_of
+from avid.core.formats import format_of
 
 
 class _Handler(FileSystemEventHandler):

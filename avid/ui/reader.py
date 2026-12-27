@@ -21,8 +21,10 @@ from avid.core.db import Database
 from avid.core.kosync import Progress
 from avid.core.reading import ReadingStore
 from avid.ui.appearance import READER_THEMES
+from avid.ui.fonts import BOOK, FONT_CHOICES, RENAMED_FAMILIES, css_stack, page_faces
 from avid.ui.models import DictListModel
-from avid.ui.notes import NotesController
+from avid.ui.notes import HIGHLIGHTS, NotesController
+from avid.ui.shortcuts import page_keys, reader_shortcuts
 from avid.ui.sync import XPOINTER_FORMATS, SyncController
 from avid.ui.web import AvidSchemeHandler, book_url
 
@@ -181,21 +183,8 @@ THEMES: dict[str, dict[str, Any]] = {
 # The page's surroundings and edge strips, from the interface's appearance (M7).
 CHROME = {"window": "#1B1B1B", "chrome": "#8C8C8C", "accent": "#D9A03C"}
 
-# Bundled in avid/assets/fonts (all SIL Open Font License). Serifs first, then sans,
-# then OpenDyslexic, whose letter shapes are weighted for readers with dyslexia.
-FONT_FAMILIES = (
-    ("book", "Book's fonts"),
-    ("Avid Serif", "Avid Serif"),  # cut from Merriweather (see make_font_instances.py)
-    ("Literata", "Literata"),
-    ("EB Garamond", "EB Garamond"),
-    ("Inter", "Inter"),
-    ("Atkinson Hyperlegible", "Atkinson Hyperlegible"),
-    ("OpenDyslexic", "OpenDyslexic"),
-)
-# Settings saved before a family was renamed.
-RENAMED_FAMILIES = {"Merriweather": "Avid Serif"}
 DEFAULT_FONT = {
-    "family": "book",
+    "family": BOOK,
     "size": 16.5,
     "lineHeight": 1.62,
     "override": False,
@@ -204,22 +193,6 @@ DEFAULT_FONT = {
 FONT_SIZES = (12, 13, 14, 15, 16, 16.5, 17, 18, 19, 20, 22, 24, 26, 28)
 LINE_HEIGHTS = (1.3, 1.4, 1.5, 1.62, 1.7, 1.8, 1.9, 2.0)
 COLUMN_WIDTHS = (440, 480, 520, 560, 600, 640, 680, 720, 760, 800, 860, 920, 1000, 1100, 1200)
-
-# Keys the page passes on (see onKey in reader.js), as reader actions.
-KEY_ACTIONS = {
-    "Escape": "back",
-    "F11": "fullScreen",
-    "ctrl+b": "bookmark",
-    "ctrl+=": "bigger",
-    "ctrl++": "bigger",
-    "ctrl+-": "smaller",
-    "ctrl+_": "smaller",
-    "ctrl+0": "resetSize",
-    "ctrl+f": "search",
-    "ctrl+g": "page",
-    "ctrl+n": "notes",  # sent only with Shift (Ctrl+Shift+N)
-    "Tab": "selectionMenu",  # sent only while the selection menu is open
-}
 
 
 def bookmark_label(chapter: str, page: int) -> str:
@@ -286,14 +259,12 @@ class ReaderBridge(QObject):
         self._reader._set_error(message)
 
     @Slot(str)
-    def key(self, payload: str) -> None:
-        data = _load(payload)
-        name = str(data.get("key", ""))
-        if name in ("h", "n") and not data.get("ctrl"):
-            self._reader.notes._key(name)
+    def key(self, combo: str) -> None:
+        """A shortcut ("ctrl+b", see shortcuts.py), or a selection-menu key: h, n, tab."""
+        if combo in ("h", "n"):
+            self._reader.notes._key(combo)
             return
-        combo = f"ctrl+{name.lower()}" if data.get("ctrl") else name
-        action = KEY_ACTIONS.get(combo)
+        action = "selectionMenu" if combo == "tab" else page_keys().get(combo)
         if action:
             self._reader.actionRequested.emit(action)
 
@@ -325,9 +296,7 @@ class ReaderController(QObject):
     locationChanged = Signal()
     bookmarksChanged = Signal()
     searchChanged = Signal()
-    actionRequested = Signal(
-        str
-    )  # back, bookmark, bigger, smaller, resetSize, search, page, fullScreen, notes, selectionMenu
+    actionRequested = Signal(str)  # an action from shortcuts.py, or selectionMenu
     closed = Signal(int)  # book id
     progressSaved = Signal(int)
     remoteChanged = Signal()  # KOReader sync found this book elsewhere
@@ -362,7 +331,7 @@ class ReaderController(QObject):
         self._font = dict(DEFAULT_FONT)
         family = db.get_setting("reader.font.family")
         family = RENAMED_FAMILIES.get(family or "", family)
-        if family in dict(FONT_FAMILIES):
+        if family in dict(FONT_CHOICES):
             self._font["family"] = family
         self._font["size"] = self._float_setting("reader.font.size", DEFAULT_FONT["size"], 10, 40)
         self._font["lineHeight"] = self._float_setting(
@@ -416,6 +385,17 @@ class ReaderController(QObject):
     def _get_theme(self) -> dict[str, Any]:
         return {**self._chrome, **THEMES[self._theme]}
 
+    def _page_theme(self) -> dict[str, Any]:
+        """The theme for the web page, with the highlight colours for this paper."""
+        theme = self._get_theme()
+        shade = 1 if theme["dark"] else 0
+        return {**theme, "highlights": {name: c[shade] for name, c in HIGHLIGHTS.items()}}
+
+    def _page_font(self) -> dict[str, Any]:
+        """The text settings for the web page, with what it needs to load the fonts."""
+        stack = css_stack(str(self._font["family"]))
+        return {**self._font, "stack": stack, "faces": page_faces()}
+
     def _get_font_family(self) -> str:
         return str(self._font["family"])
 
@@ -438,7 +418,10 @@ class ReaderController(QObject):
         return [{"value": k, "text": t["label"], **t} for k, t in THEMES.items()]
 
     def _get_font_choices(self) -> list[dict[str, str]]:
-        return [{"value": k, "text": t} for k, t in FONT_FAMILIES]
+        return [{"value": k, "text": t} for k, t in FONT_CHOICES]
+
+    def _get_shortcuts(self) -> list[dict[str, Any]]:
+        return [{"action": a, "sequences": keys} for a, keys in reader_shortcuts()]
 
     def _loc(self, key: str, default: Any) -> Any:
         return self._location.get(key, default)
@@ -507,6 +490,11 @@ class ReaderController(QObject):
     columnWidth: int = Property(int, _get_column_width, notify=changed)  # type: ignore
     minColumnWidth: int = Property(int, lambda _: COLUMN_WIDTHS[0], constant=True)  # type: ignore
     maxColumnWidth: int = Property(int, lambda _: COLUMN_WIDTHS[-1], constant=True)  # type: ignore
+    minFontSize: float = Property(float, lambda _: FONT_SIZES[0], constant=True)  # type: ignore
+    maxFontSize: float = Property(float, lambda _: FONT_SIZES[-1], constant=True)  # type: ignore
+    minLineHeight: float = Property(float, lambda _: LINE_HEIGHTS[0], constant=True)  # type: ignore
+    maxLineHeight: float = Property(float, lambda _: LINE_HEIGHTS[-1], constant=True)  # type: ignore
+    shortcuts: list = Property("QVariantList", _get_shortcuts, constant=True)  # type: ignore
     layoutChoices: list = Property("QVariantList", _get_layout_choices, constant=True)  # type: ignore
     themeChoices: list = Property("QVariantList", _get_theme_choices, constant=True)  # type: ignore
     fontChoices: list = Property("QVariantList", _get_font_choices, constant=True)  # type: ignore
@@ -736,7 +724,7 @@ class ReaderController(QObject):
         if self.db.get_setting("reader.theme") not in THEMES:
             self._theme = READER_THEMES.get(mode, "paper")
         if self._page_is_ready:
-            self.bridge.send("theme", self._get_theme())
+            self.bridge.send("theme", self._page_theme())
         self.changed.emit()
 
     @Slot(str)
@@ -748,12 +736,12 @@ class ReaderController(QObject):
         if name == self._theme:
             return
         self._theme = name
-        self.bridge.send("theme", self._get_theme())
+        self.bridge.send("theme", self._page_theme())
         self.changed.emit()
 
     @Slot(str)
     def setFontFamily(self, family: str) -> None:
-        if family in dict(FONT_FAMILIES):
+        if family in dict(FONT_CHOICES):
             self._set_font("family", family)
 
     @Slot(float)
@@ -794,16 +782,17 @@ class ReaderController(QObject):
         self._font[key] = value
         stored = ("true" if value else "false") if isinstance(value, bool) else str(value)
         self.db.set_setting(f"reader.font.{key}", stored)
-        self.bridge.send("font", dict(self._font))
+        self.bridge.send("font", self._page_font())
         self.changed.emit()
 
     # -- from the web page ---------------------------------------------------------------
 
     def _page_ready(self) -> None:
         self._page_is_ready = True
-        self.bridge.send("theme", self._get_theme())
-        self.bridge.send("font", dict(self._font))
+        self.bridge.send("theme", self._page_theme())
+        self.bridge.send("font", self._page_font())
         self.bridge.send("layout", {"mode": self._layout})
+        self.bridge.send("keys", {"items": list(page_keys())})
         if self._book is not None:
             self._send_book()
 

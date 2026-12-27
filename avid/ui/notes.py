@@ -45,6 +45,20 @@ def _matches(a: Annotation, words: list[str]) -> bool:
     return all(w in text for w in words)
 
 
+# Each highlight colour for light paper, where it is multiplied into the page, and for
+# dark paper, where it is laid over it. The interface shows the first.
+HIGHLIGHTS = {
+    "yellow": ("#E8C34A", "#C9A53A"),
+    "green": ("#7FBF6A", "#5E9A4E"),
+    "blue": ("#6FA8DC", "#4F86BC"),
+    "pink": ("#E08AB0", "#B8668C"),
+}
+
+
+def _swatches() -> dict[str, str]:
+    return {name: light for name, (light, _dark) in HIGHLIGHTS.items()}
+
+
 class NotesController(QObject):
     changed = Signal()  # the list, counts, filter or query
     menuChanged = Signal()
@@ -105,6 +119,7 @@ class NotesController(QObject):
     syncState = Property(str, lambda self: self._sync_state, notify=syncChanged)
     syncText = Property(str, _get_sync_text, notify=syncChanged)
     colors = Property("QVariantList", lambda self: list(COLORS), constant=True)  # type: ignore
+    swatches = Property("QVariantMap", lambda self: _swatches(), constant=True)  # type: ignore
 
     # -- the list --------------------------------------------------------------------------
 

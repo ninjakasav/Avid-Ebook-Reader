@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import QtQml
 import QtQuick
 
 // The open book (design frames 04, 05, 06): toolbar, page, bottom bar. The book shows
@@ -589,8 +590,8 @@ Item {
                 width: parent.width
                 label: qsTr("Size")
                 valueText: qsTr("%1 px").arg(Math.round(root.reader.fontSize * 10) / 10)
-                canDecrease: root.reader.fontSize > 12
-                canIncrease: root.reader.fontSize < 28
+                canDecrease: root.reader.fontSize > root.reader.minFontSize
+                canIncrease: root.reader.fontSize < root.reader.maxFontSize
                 onDecreased: root.reader.stepFontSize(-1)
                 onIncreased: root.reader.stepFontSize(1)
             }
@@ -599,8 +600,8 @@ Item {
                 width: parent.width
                 label: qsTr("Line spacing")
                 valueText: (Math.round(root.reader.lineHeight * 100) / 100).toFixed(2)
-                canDecrease: root.reader.lineHeight > 1.3
-                canIncrease: root.reader.lineHeight < 2.0
+                canDecrease: root.reader.lineHeight > root.reader.minLineHeight
+                canIncrease: root.reader.lineHeight < root.reader.maxLineHeight
                 onDecreased: root.reader.stepLineHeight(-1)
                 onIncreased: root.reader.stepLineHeight(1)
             }
@@ -695,57 +696,16 @@ Item {
 
     // -- keyboard (when the page itself does not have focus) ---------------------------
 
-    Shortcut {
-        sequence: "Escape"
-        enabled: root.reader.active && !root.popoverOpen && !toolbar.pageField.activeFocus
-        onActivated: root.act("back")
-    }
+    Instantiator {
+        model: root.reader.shortcuts
 
-    Shortcut {
-        sequence: "Ctrl+B"
-        enabled: root.reader.active
-        onActivated: root.act("bookmark")
-    }
+        delegate: Shortcut {
+            required property var modelData
 
-    Shortcut {
-        sequence: "Ctrl+Shift+N"
-        enabled: root.reader.active
-        onActivated: root.act("notes")
-    }
-
-    Shortcut {
-        sequences: ["Ctrl+=", "Ctrl++", StandardKey.ZoomIn]
-        enabled: root.reader.active
-        onActivated: root.act("bigger")
-    }
-
-    Shortcut {
-        sequences: ["Ctrl+-", StandardKey.ZoomOut]
-        enabled: root.reader.active
-        onActivated: root.act("smaller")
-    }
-
-    Shortcut {
-        sequence: "Ctrl+0"
-        enabled: root.reader.active
-        onActivated: root.act("resetSize")
-    }
-
-    Shortcut {
-        sequences: [StandardKey.Find]
-        enabled: root.reader.active
-        onActivated: root.act("search")
-    }
-
-    Shortcut {
-        sequence: "Ctrl+G"
-        enabled: root.reader.active
-        onActivated: root.act("page")
-    }
-
-    Shortcut {
-        sequence: "F11"
-        enabled: root.reader.active
-        onActivated: root.act("fullScreen")
+            sequences: modelData.sequences
+            enabled: root.reader.active && (modelData.action !== "back"
+                || (!root.popoverOpen && !toolbar.pageField.activeFocus))
+            onActivated: root.act(modelData.action)
+        }
     }
 }

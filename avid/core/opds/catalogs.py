@@ -1,69 +1,20 @@
-"""Saved catalogs (frame 13) and their passwords.
-
-Passwords go to the system keyring (Secret Service or KWallet on Linux), never to the
-database. `Secrets` wraps keyring so tests and scratch runs can use memory instead.
-"""
+"""Saved catalogs (frame 13). Their passwords are kept by :mod:`avid.core.secrets`."""
 
 from __future__ import annotations
 
-import contextlib
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
 from avid.core.db import Database
+from avid.core.net import with_scheme
+from avid.core.secrets import SecretError, Secrets
 
-KEYRING_SERVICE = "avid"
 STATUSES = ("ok", "locked", "error")
 
 
 class CatalogError(ValueError):
     pass
-
-
-class Secrets:
-    """Passwords by catalog id. With `memory=True` nothing leaves the process."""
-
-    def __init__(self, memory: bool = False) -> None:
-        self._memory: dict[str, str] | None = {} if memory else None
-
-    @staticmethod
-    def _key(catalog_id: int | str) -> str:
-        """A catalog's id, or a name for other secrets (``"kosync"``)."""
-        return catalog_id if isinstance(catalog_id, str) else f"catalog:{catalog_id}"
-
-    def get(self, catalog_id: int | str) -> str:
-        if self._memory is not None:
-            return self._memory.get(self._key(catalog_id), "")
-        import keyring
-        from keyring.errors import KeyringError
-
-        try:
-            return keyring.get_password(KEYRING_SERVICE, self._key(catalog_id)) or ""
-        except KeyringError:
-            return ""
-
-    def set(self, catalog_id: int | str, password: str) -> None:
-        if self._memory is not None:
-            self._memory[self._key(catalog_id)] = password
-            return
-        import keyring
-        from keyring.errors import KeyringError
-
-        try:
-            keyring.set_password(KEYRING_SERVICE, self._key(catalog_id), password)
-        except KeyringError as exc:
-            raise CatalogError(f"the system keyring refused the password: {exc}") from exc
-
-    def delete(self, catalog_id: int | str) -> None:
-        if self._memory is not None:
-            self._memory.pop(self._key(catalog_id), None)
-            return
-        import keyring
-        from keyring.errors import KeyringError, PasswordDeleteError
-
-        with contextlib.suppress(PasswordDeleteError, KeyringError):
-            keyring.delete_password(KEYRING_SERVICE, self._key(catalog_id))
 
 
 @dataclass
@@ -85,11 +36,9 @@ class Catalog:
 
 def normalize_url(url: str) -> str:
     """Trim, add https:// when no scheme was typed, drop the fragment."""
-    url = url.strip()
+    url = with_scheme(url)
     if not url:
         raise CatalogError("enter the feed's address")
-    if "://" not in url:
-        url = "https://" + url
     parts = urlsplit(url)
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise CatalogError("the address must start with http:// or https://")
@@ -152,7 +101,7 @@ class CatalogStore:
             catalog_id = int(cursor.lastrowid or 0)
         if username:
             try:
-                self.secrets.set(catalog_id, password)
+                self._store_password(catalog_id, password)
             except CatalogError:
                 self.remove(catalog_id)
                 raise
@@ -184,9 +133,15 @@ class CatalogStore:
                 ("basic" if username else "none", username, catalog_id),
             )
         if username:
-            self.secrets.set(catalog_id, password)
+            self._store_password(catalog_id, password)
         else:
             self.secrets.delete(catalog_id)
+
+    def _store_password(self, catalog_id: int, password: str) -> None:
+        try:
+            self.secrets.set(catalog_id, password)
+        except SecretError as exc:
+            raise CatalogError(str(exc)) from exc
 
     def password(self, catalog_id: int) -> str:
         return self.secrets.get(catalog_id)

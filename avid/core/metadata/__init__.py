@@ -2,21 +2,12 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import re
 from dataclasses import dataclass, field
 
-# Formats Avid indexes.
-FORMAT_BY_SUFFIX = {
-    ".epub": "epub",
-    ".kepub": "kepub",
-    ".fb2": "fb2",
-    ".fb2.zip": "fb2",
-    ".cbz": "cbz",
-    ".mobi": "mobi",
-    ".azw": "mobi",
-    ".azw3": "azw3",
-}
+from avid.core.formats import BY_NAME, format_of, suffix_of
 
 
 class MetadataError(Exception):
@@ -41,8 +32,6 @@ class BookMeta:
     cover: bytes | None = field(default=None, repr=False)
 
 
-# Order used to pick which file of a book opens, after the user's own choice.
-FORMAT_PRIORITY = ("epub", "kepub", "azw3", "mobi", "fb2", "cbz")
 MAX_TAGS = 40
 SIDECAR = "metadata.opf"  # Calibre writes one into every book folder, with cover.jpg
 SIDECAR_COVER = "cover.jpg"
@@ -86,19 +75,6 @@ def clean_tags(raw: list[str]) -> list[str]:
     return tags[:MAX_TAGS]
 
 
-def suffix_of(name: str) -> str | None:
-    lower = name.lower()
-    if lower.endswith(".fb2.zip"):
-        return ".fb2.zip"
-    ext = os.path.splitext(lower)[1]
-    return ext if ext in FORMAT_BY_SUFFIX else None
-
-
-def format_of(name: str) -> str | None:
-    suffix = suffix_of(name)
-    return FORMAT_BY_SUFFIX.get(suffix) if suffix else None
-
-
 def title_from_filename(name: str) -> str:
     base = os.path.basename(name)
     suffix = suffix_of(base)
@@ -111,18 +87,12 @@ def title_from_filename(name: str) -> str:
 def read_metadata(path: str) -> BookMeta:
     """Read a book's metadata and cover. Raises MetadataError for unreadable files."""
     fmt = format_of(path)
-    if fmt in ("epub", "kepub"):
-        from avid.core.metadata.epub import read
-    elif fmt == "fb2":
-        from avid.core.metadata.fb2 import read
-    elif fmt == "cbz":
-        from avid.core.metadata.cbz import read
-    elif fmt in ("mobi", "azw3"):
-        from avid.core.metadata.mobi import read
-    else:
+    if fmt is None:
         raise MetadataError(f"unsupported file type: {path}")
+    # Imported when needed: the readers import from this package.
+    reader = importlib.import_module(f"{__name__}.{BY_NAME[fmt].reader}")
     try:
-        meta = read(path)
+        meta: BookMeta = reader.read(path)
     except MetadataError:
         raise
     except Exception as exc:  # any parser failure means the file can't be read
