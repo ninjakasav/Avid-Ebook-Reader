@@ -295,17 +295,25 @@ def test_a_cards_actions_reach_the_controllers(qtbot, ui, monkeypatch, place):
     monkeypatch.setattr(downloads, "cancelEntry", lambda c, i: calls.append(("cancel", c, i)))
     monkeypatch.setattr(downloads, "retryEntry", lambda c, i: calls.append(("retry", c, i)))
 
-    stack = [find(window, place)]
-    cards = []
-    while stack:
-        item = stack.pop()
-        assert isinstance(item, QQuickItem)
-        if item.property("pubId") is not None and item.isVisible():
-            cards.append(item)
-        stack.extend(item.childItems())
-    card = min(cards, key=lambda c: (c.y(), c.x()))
+    def first_card() -> QQuickItem | None:
+        stack, cards = [find(window, place)], []
+        while stack:
+            item = stack.pop()
+            assert isinstance(item, QQuickItem)
+            if item.property("pubId") is not None and item.isVisible():
+                cards.append(item)
+            stack.extend(item.childItems())
+        return min(cards, key=lambda c: (c.y(), c.x()), default=None)
+
+    # The view makes its cards when it is next drawn, which can be after the page is loaded.
     row = (catalogs.shelf if place == "catalogShelf" else catalogs.publications).rows[0]
-    assert (card.property("title"), card.property("pubId")) == (row["title"], row["pubId"])
+    qtbot.waitUntil(
+        lambda: (c := first_card()) is not None and c.property("pubId") == row["pubId"],
+        timeout=5000,
+    )
+    card = first_card()
+    assert card is not None
+    assert card.property("title") == row["title"]
 
     for name in ("download", "downloadAgain", "purchase", "cancel", "retry"):
         assert card.metaObject().invokeMethod(card, f"{name}Clicked")
