@@ -12,7 +12,8 @@ from avid import app as avid_app
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.secrets import Secrets
-from avid.ui import appearance as ap
+from avid.ui import palettes
+from avid.ui.appearance import AppearanceController
 from avid.ui.controller import AppController
 from tests.core import books
 from tests.ui.test_qml import qml_messages  # noqa: F401  (fixture)
@@ -24,29 +25,29 @@ TEXT = ("textPrimary", "textSecondary", "textLabel", "textMuted")
 
 def test_dark_is_the_design_palette():
     design = dict(re.findall(r'property color (\w+): "(#[0-9A-F]{6})"', TOKENS.read_text()))
-    assert {k: design[k] for k in ap.DARK} == ap.DARK
-    assert ap.colors_for("dark", "#D9A03C")["accent"] == design["accent"]
+    assert {k: design[k] for k in palettes.DARK} == palettes.DARK
+    assert palettes.colors_for("dark", "#D9A03C")["accent"] == design["accent"]
 
 
-@pytest.mark.parametrize("mode", list(ap.PALETTES))
+@pytest.mark.parametrize("mode", list(palettes.PALETTES))
 def test_every_mode_reads_well(mode):
-    p = ap.PALETTES[mode]
-    assert set(p) == set(ap.DARK)
+    p = palettes.PALETTES[mode]
+    assert set(p) == set(palettes.DARK)
     for bg in ("bgWindow", "bgSurface"):
         for text in TEXT:
-            assert ap.contrast(p[text], p[bg]) >= 4.5, (text, bg)
+            assert palettes.contrast(p[text], p[bg]) >= 4.5, (text, bg)
     # Hovered rows hold primary and secondary text; the borders must show.
-    assert ap.contrast(p["textSecondary"], p["bgSurfaceHover"]) >= 4.5
-    assert ap.contrast(p["borderMarker"], p["bgWindow"]) >= 1.5
+    assert palettes.contrast(p["textSecondary"], p["bgSurfaceHover"]) >= 4.5
+    assert palettes.contrast(p["borderMarker"], p["bgWindow"]) >= 1.5
 
 
-@pytest.mark.parametrize("mode", list(ap.PALETTES))
-@pytest.mark.parametrize("accent", [v for _, _, v in ap.ACCENTS] + ["#FFFF00", "#101010"])
+@pytest.mark.parametrize("mode", list(palettes.PALETTES))
+@pytest.mark.parametrize("accent", [v for _, _, v in palettes.ACCENTS] + ["#FFFF00", "#101010"])
 def test_every_accent_reads_well_in_every_mode(mode, accent):
-    c = ap.colors_for(mode, accent)
+    c = palettes.colors_for(mode, accent)
     for bg in ("bgWindow", "bgSurface", "bgSurfaceHover"):
-        assert ap.contrast(c["accent"], c[bg]) >= 4.5, bg
-    assert ap.contrast(c["onAccent"], c["accent"]) >= 4.5
+        assert palettes.contrast(c["accent"], c[bg]) >= 4.5, bg
+    assert palettes.contrast(c["onAccent"], c["accent"]) >= 4.5
 
 
 @pytest.fixture
@@ -86,13 +87,13 @@ def test_the_window_follows_mode_and_accent(qtbot, ui):
     assert controller.reader.settings.themeName == "night"  # the paper follows the mode
 
     look.setMode("light")
-    assert hex_of(t.property("bgWindow")) == ap.LIGHT["bgWindow"]
-    assert hex_of(window.property("color")) == ap.LIGHT["bgWindow"]
+    assert hex_of(t.property("bgWindow")) == palettes.LIGHT["bgWindow"]
+    assert hex_of(window.property("color")) == palettes.LIGHT["bgWindow"]
     assert controller.reader.settings.themeName == "paper"
     assert hex_of(t.property("onAccent")) == "#FFFFFF"
 
     look.setAccent("teal")
-    assert hex_of(t.property("accent")) == ap.shade_for("#3FAEA5", ap.LIGHT)
+    assert hex_of(t.property("accent")) == palettes.shade_for("#3FAEA5", palettes.LIGHT)
     look.setAccent("#123456")
     assert look.customAccent and look.accent == "#123456"
     look.setAccent("not a colour")
@@ -117,12 +118,12 @@ def test_the_window_follows_mode_and_accent(qtbot, ui):
 def test_follow_system(qtbot, ui, monkeypatch):
     _window, controller, engine = ui
     look = controller.appearance
-    monkeypatch.setattr(ap.AppearanceController, "_system_mode", staticmethod(lambda: "light"))
+    monkeypatch.setattr(AppearanceController, "_system_mode", staticmethod(lambda: "light"))
     look._system_changed()
     assert look.resolvedMode == "dark"  # the mode is Dark, not Follow system
     look.setMode("system")
     assert look.resolvedMode == "light"
-    monkeypatch.setattr(ap.AppearanceController, "_system_mode", staticmethod(lambda: "dark"))
+    monkeypatch.setattr(AppearanceController, "_system_mode", staticmethod(lambda: "dark"))
     look._system_changed()
     assert look.resolvedMode == "dark"
     assert hex_of(theme(engine).property("bgWindow")) == "#1B1B1B"

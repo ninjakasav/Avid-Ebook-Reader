@@ -232,7 +232,7 @@ Rectangle {
             }
 
             Repeater {
-                model: root.app.catalogs.catalogs
+                model: root.app.catalogs.accounts.model
 
                 CatalogRow {
                     id: catalogRow
@@ -256,7 +256,7 @@ Rectangle {
                 x: Theme.space2
                 width: navColumn.width - 2 * Theme.space2
                 topPadding: Theme.space1
-                visible: root.app.catalogs.catalogs.count === 0
+                visible: root.app.catalogs.accounts.model.count === 0
                 text: qsTr("Add an OPDS feed to browse and download books.")
                 font: Theme.fontUiSmall
                 color: Theme.textMuted
@@ -287,7 +287,7 @@ Rectangle {
         MenuItem {
             text: qsTr("Remove catalog")
             destructive: true
-            onTriggered: root.app.catalogs.removeCatalog(catalogMenu.catalogId)
+            onTriggered: root.app.catalogs.accounts.remove(catalogMenu.catalogId)
         }
     }
 

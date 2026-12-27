@@ -22,6 +22,7 @@ from avid.core.db import Database
 from avid.core.kosync import KosyncClient, KosyncError, Progress
 from avid.core.secrets import Secrets
 from avid.ui.jobs import JobRunner
+from avid.ui.settings import AppSettings
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +51,7 @@ class SyncController(QObject):
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
-        self.db = db
+        self._saved = AppSettings(db)
         self.jobs = jobs
         self.secrets = secrets
         self.transport = transport
@@ -60,29 +61,25 @@ class SyncController(QObject):
         self._hashes: dict[str, tuple[int, float, str]] = {}
         self._pushed: dict[str, tuple[float, str, float]] = {}  # doc → (time, where, %)
         self._key: str | None = None  # the keyring's copy, read once
-        if not db.get_setting("sync.deviceId"):
-            db.set_setting("sync.deviceId", kosync.new_device_id())
+        if not self._saved.sync_device_id:
+            self._saved.sync_device_id = kosync.new_device_id()
 
     # -- properties ------------------------------------------------------------------------
 
-    def _setting(self, key: str, default: str = "") -> str:
-        value = self.db.get_setting(key)
-        return default if value is None else value
-
     def _get_server(self) -> str:
-        return self._setting("sync.server", kosync.DEFAULT_SERVER)
+        return self._saved.sync_server
 
     def _get_username(self) -> str:
-        return self._setting("sync.username")
+        return self._saved.sync_username
 
     def _get_signed_in(self) -> bool:
         return bool(self._get_username())
 
     def _get_device_name(self) -> str:
-        return self._setting("sync.device") or default_device_name()
+        return self._saved.sync_device or default_device_name()
 
     def _get_auto(self) -> bool:
-        return self._setting("sync.auto", "true") == "true"
+        return self._saved.sync_auto
 
     def _get_busy(self) -> bool:
         return self._busy
@@ -95,7 +92,7 @@ class SyncController(QObject):
 
     @property
     def device_id(self) -> str:
-        return self._setting("sync.deviceId")
+        return self._saved.sync_device_id
 
     @property
     def active(self) -> bool:
@@ -165,8 +162,8 @@ class SyncController(QObject):
             except Exception as exc:  # the keyring refused
                 self._set_status(str(exc), True)
                 return
-            self.db.set_setting("sync.server", server)
-            self.db.set_setting("sync.username", username)
+            self._saved.sync_server = server
+            self._saved.sync_username = username
             log.info("kosync: signed in to %s", server)
             self._set_status("")  # Settings says who is signed in
 
@@ -181,19 +178,19 @@ class SyncController(QObject):
     def signOut(self) -> None:
         self.secrets.delete(SECRET)
         self._key = None
-        self.db.set_setting("sync.username", None)
+        self._saved.sync_username = ""
         self._pushed.clear()
         self._set_status("")
 
     @Slot(str)
     def setDeviceName(self, name: str) -> None:
         name = " ".join(name.split())[:60]
-        self.db.set_setting("sync.device", name or None)
+        self._saved.sync_device = name
         self.changed.emit()
 
     @Slot(bool)
     def setAuto(self, on: bool) -> None:
-        self.db.set_setting("sync.auto", "true" if on else "false")
+        self._saved.sync_auto = on
         self.changed.emit()
 
     # -- progress --------------------------------------------------------------------------

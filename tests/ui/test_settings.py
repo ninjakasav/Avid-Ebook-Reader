@@ -90,7 +90,7 @@ def test_settings_dialog(qtbot, ui):
     assert not window.property("useSystemTitleBar")
     flip(title_bar)
     assert window.property("useSystemTitleBar") and window.property("frameless") is False
-    assert controller.setting("window.systemTitleBar", "false") == "true"
+    assert controller.window.systemTitleBar
 
     QMetaObject.invokeMethod(find(window, "settingsDone"), "clicked")
     qtbot.waitUntil(lambda: not dialog.property("visible"), timeout=2000)
@@ -99,7 +99,7 @@ def test_settings_dialog(qtbot, ui):
 
 def test_the_title_bar_choice_is_remembered(qtbot, ui):
     _window, controller, _messages, _engine = ui
-    controller.setSetting("window.systemTitleBar", "true")
+    controller.window.systemTitleBar = True
     engine = avid_app.create_engine("library", controller)
     second = engine.rootObjects()[0]
     assert isinstance(second, QQuickWindow)

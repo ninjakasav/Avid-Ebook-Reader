@@ -50,11 +50,13 @@ def ui(qtbot, qml_messages, tmp_path, wire):  # noqa: F811
     with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
         controller.addLibrary(str(tmp_path / "Books"), "Books", "folders", "epub", False)
     catalogs = controller.catalogs
-    catalogs.store.add(SE.url, "Standard Ebooks", version="OPDS 1.2")
-    catalogs.store.add("https://www.gutenberg.org/ebooks.opds/", "Project Gutenberg")
-    home = catalogs.store.add(CALIBRE.url, "Home server", username=USERNAME, password="stale")
-    catalogs.store.set_status(home.id, "locked", "The server rejected the saved password.")
-    catalogs._reload_catalogs()
+    catalogs.accounts.store.add(SE.url, "Standard Ebooks", version="OPDS 1.2")
+    catalogs.accounts.store.add("https://www.gutenberg.org/ebooks.opds/", "Project Gutenberg")
+    home = catalogs.accounts.store.add(
+        CALIBRE.url, "Home server", username=USERNAME, password="stale"
+    )
+    catalogs.accounts.store.set_status(home.id, "locked", "The server rejected the saved password.")
+    catalogs.accounts.reload()
     engine = avid_app.create_engine("library", controller)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)
@@ -85,7 +87,7 @@ def find(window, name) -> QObject:
 def test_catalog_navigation_and_grid(qtbot, ui):
     window, controller, messages = ui
     catalogs = controller.catalogs
-    catalogs.selectCatalog(catalogs.catalogs.rows[0]["catalogId"])
+    catalogs.selectCatalog(catalogs.accounts.model.rows[0]["catalogId"])
     settle(qtbot, catalogs)
     shot(window, "11-navigation")
     assert find(window, "catalogTitle").property("text") == "Standard Ebooks"
@@ -113,7 +115,7 @@ def test_catalog_navigation_and_grid(qtbot, ui):
 def test_locked_catalog_shows_the_sign_in_banner(qtbot, ui):
     window, controller, messages = ui
     catalogs = controller.catalogs
-    home = catalogs.catalogs.rows[2]["catalogId"]
+    home = catalogs.accounts.model.rows[2]["catalogId"]
     catalogs.selectCatalog(home)
     settle(qtbot, catalogs)
     banner = find(window, "catalogBanner")
@@ -128,11 +130,11 @@ def test_locked_catalog_shows_the_sign_in_banner(qtbot, ui):
     QMetaObject.invokeMethod(window, "signIn", Q_ARG(int, home))
     qtbot.waitUntil(lambda: dialog.property("visible"), timeout=2000)
     find(window, "signInPasswordField").setProperty("text", PASSWORD)
-    with qtbot.waitSignal(catalogs.signInFinished, timeout=5000):
+    with qtbot.waitSignal(catalogs.accounts.signInFinished, timeout=5000):
         QMetaObject.invokeMethod(dialog, "submit")
     settle(qtbot, catalogs)
     assert not banner.property("visible")
-    assert catalogs.catalogs.rows[2]["status"] == "ok"
+    assert catalogs.accounts.model.rows[2]["status"] == "ok"
     assert messages == []
 
 
@@ -144,7 +146,7 @@ def test_add_catalog_dialog(qtbot, ui):
     QMetaObject.invokeMethod(dialog, "open")
     qtbot.waitUntil(lambda: dialog.property("opened"), timeout=2000)
     find(window, "catalogUrlField").setProperty("text", "https://komga.example.net/opds/v2/catalog")
-    with qtbot.waitSignal(controller.catalogs.connectionTested, timeout=5000):
+    with qtbot.waitSignal(controller.catalogs.accounts.tested, timeout=5000):
         QMetaObject.invokeMethod(dialog, "test")
     qtbot.wait(50)
     assert find(window, "signInSwitch").property("checked")  # switched on by the 401
@@ -153,7 +155,7 @@ def test_add_catalog_dialog(qtbot, ui):
 
     find(window, "catalogUserField").setProperty("text", USERNAME)
     find(window, "catalogPasswordField").setProperty("text", PASSWORD)
-    with qtbot.waitSignal(controller.catalogs.connectionTested, timeout=5000):
+    with qtbot.waitSignal(controller.catalogs.accounts.tested, timeout=5000):
         QMetaObject.invokeMethod(dialog, "test")
     qtbot.wait(250)
     assert find(window, "catalogTestResult").property("text") == "Connected · OPDS 2.0"
@@ -164,7 +166,7 @@ def test_add_catalog_dialog(qtbot, ui):
     QMetaObject.invokeMethod(dialog, "add")
     settle(qtbot, controller.catalogs)
     assert controller.catalogs.page["catalogName"] == "Komga"
-    assert controller.catalogs.catalogs.count == 4
+    assert controller.catalogs.accounts.model.count == 4
     assert messages == []
 
 
@@ -176,7 +178,7 @@ def test_downloads_on_cards_in_the_popover_and_the_badge(qtbot, ui, wire, tmp_pa
 
     window, controller, messages = ui
     catalogs, downloads = controller.catalogs, controller.downloads
-    catalogs.selectCatalog(catalogs.catalogs.rows[0]["catalogId"])
+    catalogs.selectCatalog(catalogs.accounts.model.rows[0]["catalogId"])
     settle(qtbot, catalogs, 0)
     catalogs.openFeed("https://standardebooks.org/feeds/opds/subjects/fiction", "Fiction")
     settle(qtbot, catalogs)
@@ -228,7 +230,7 @@ def test_downloads_on_cards_in_the_popover_and_the_badge(qtbot, ui, wire, tmp_pa
 def test_refresh_in_the_sidebar_menu_fetches_the_feed_once(qtbot, ui, monkeypatch):
     window, controller, messages = ui
     catalogs = controller.catalogs
-    home = catalogs.catalogs.rows[0]["catalogId"]
+    home = catalogs.accounts.model.rows[0]["catalogId"]
     fetched = []
     get = OpdsClient._get
 
@@ -262,8 +264,8 @@ def test_browse_catalogs_from_an_empty_library(qtbot, ui, tmp_path):
     settle(qtbot, catalogs, 0)
     assert find(window, "catalogTitle").property("text") == "Standard Ebooks"
 
-    for row in list(catalogs.catalogs.rows):
-        catalogs.removeCatalog(row["catalogId"])
+    for row in list(catalogs.accounts.model.rows):
+        catalogs.accounts.remove(row["catalogId"])
     qtbot.wait(100)
     QMetaObject.invokeMethod(find(window, "browseCatalogs"), "click")
     dialog = find(window, "addCatalogDialog")

@@ -40,8 +40,8 @@ def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
     )
     with qtbot.waitSignal(controller.scanFinished, timeout=10_000):
         controller.addLibrary(str(root), "Books", "folders", "epub", False)
-    controller.catalogs.store.add(SE.url, "Standard Ebooks", version="OPDS 1.2")
-    controller.catalogs._reload_catalogs()
+    controller.catalogs.accounts.store.add(SE.url, "Standard Ebooks", version="OPDS 1.2")
+    controller.catalogs.accounts.reload()
     engine = avid_app.create_engine("library", controller)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)
@@ -96,7 +96,7 @@ def test_every_tab_stop_has_a_name(qtbot, ui):
     assert len(tab_stops(window)) > 10
     assert unnamed(window) == []
 
-    controller.catalogs.selectCatalog(controller.catalogs.catalogs.rows[0]["catalogId"])
+    controller.catalogs.selectCatalog(controller.catalogs.accounts.model.rows[0]["catalogId"])
     qtbot.waitUntil(lambda: not controller.catalogs.page.get("loading"), timeout=5000)
     controller.catalogs.openFeed(
         "https://standardebooks.org/feeds/opds/subjects/fiction", "Fiction"

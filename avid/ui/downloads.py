@@ -35,6 +35,7 @@ from avid.core.scanner import Scanner
 from avid.ui.format import size_mb
 from avid.ui.jobs import JobRunner
 from avid.ui.models import DictListModel
+from avid.ui.settings import AppSettings
 
 log = logging.getLogger("avid.downloads")
 RUNNING = 2
@@ -72,6 +73,7 @@ class DownloadController(QObject):
     ) -> None:
         super().__init__(parent)
         self.db = db
+        self._saved = AppSettings(db)
         self.scanner = scanner
         self.jobs = jobs
         self.store = DownloadStore(db)
@@ -96,7 +98,7 @@ class DownloadController(QObject):
 
     def _get_library_id(self) -> int:
         ids = [lib.id for lib in self.libraries.list()]
-        saved = int(self.db.get_setting("downloads.library", "-1") or -1)
+        saved = self._saved.download_library
         return saved if saved in ids else (ids[0] if ids else -1)
 
     def _get_choices(self) -> list[dict[str, Any]]:
@@ -112,7 +114,7 @@ class DownloadController(QObject):
     @Slot(int)
     def setLibrary(self, library_id: int) -> None:
         """The "Save to" choice; remembered for next time."""
-        self.db.set_setting("downloads.library", str(library_id))
+        self._saved.download_library = library_id
         self.changed.emit()
 
     def libraries_changed(self) -> None:

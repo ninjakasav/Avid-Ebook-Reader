@@ -18,10 +18,10 @@ from avid.core import notesync
 from avid.core.annotations import AnnotationStore
 from avid.core.db import Database
 from avid.core.libraries import BookInfo
-from avid.core.notesync.document import DEFAULT_TAG
 from avid.core.notesync.engine import SyncResult, store_result, sync_note
 from avid.core.secrets import Secrets
 from avid.ui.jobs import JobRunner
+from avid.ui.settings import AppSettings
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ class NoteSyncController(QObject):
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
-        self.db = db
+        self._saved = AppSettings(db)
         self.jobs = jobs
         self.secrets = secrets
         self.transport = transport
@@ -61,29 +61,24 @@ class NoteSyncController(QObject):
 
     # -- properties ------------------------------------------------------------------------
 
-    def _setting(self, key: str, default: str = "") -> str:
-        value = self.db.get_setting(key)
-        return default if value is None else value
-
     def _get_service(self) -> str:
-        service = self._setting("notes.service")
-        return service if service in notesync.SERVICES else ""
+        return self._saved.notes_service
 
     def _get_service_label(self) -> str:
         service = self._get_service()
         return notesync.SERVICES[service].label if service else ""
 
     def _get_server(self) -> str:
-        return self._setting("notes.server")
+        return self._saved.notes_server
 
     def _get_connected(self) -> bool:
         return bool(self._get_service())
 
     def _get_auto(self) -> bool:
-        return self._setting("notes.auto", "true") == "true"
+        return self._saved.notes_auto
 
     def _get_tag(self) -> str:
-        return self._setting("notes.tag", DEFAULT_TAG)
+        return self._saved.notes_tag
 
     def _get_service_choices(self) -> list[dict[str, str]]:
         return [{"value": k, "text": cls.label} for k, cls in notesync.SERVICES.items()]
@@ -147,8 +142,8 @@ class NoteSyncController(QObject):
             self._token = token
             if self._get_server() != normalized or self._get_service() != service:
                 self.store.clear_links(service)  # another server: its notes are others
-            self.db.set_setting("notes.service", service)
-            self.db.set_setting("notes.server", normalized)
+            self._saved.notes_service = service
+            self._saved.notes_server = normalized
             log.info("notesync: connected to %s at %s", service, normalized)
             self._set_status("")
 
@@ -164,18 +159,18 @@ class NoteSyncController(QObject):
         if service:
             self.secrets.delete(secret_name(service))
         self._token = None
-        self.db.set_setting("notes.service", None)
+        self._saved.notes_service = ""
         self._set_status("")
 
     @Slot(bool)
     def setAuto(self, on: bool) -> None:
-        self.db.set_setting("notes.auto", "true" if on else "false")
+        self._saved.notes_auto = on
         self.changed.emit()
 
     @Slot(str)
     def setTag(self, tag: str) -> None:
         tag = "-".join(tag.split()).lstrip("#")[:60]
-        self.db.set_setting("notes.tag", tag or None)
+        self._saved.notes_tag = tag
         self.changed.emit()
 
     # -- syncing a book --------------------------------------------------------------------

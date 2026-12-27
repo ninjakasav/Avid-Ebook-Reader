@@ -7,7 +7,7 @@ import QtQuick.Layouts
 Dialog {
     id: dialog
 
-    readonly property var catalogs: Backend.app.catalogs
+    readonly property var accounts: Backend.app.catalogs.accounts
     property bool testing: false
     property var answer: null          // the last connectionTested answer
     property string testedKey: ""      // the inputs that answer is for
@@ -17,7 +17,7 @@ Dialog {
     readonly property string inputKey: [urlField.text.trim(), signInSwitch.checked ? userField.text : "",
                                         signInSwitch.checked ? passwordField.text : ""].join("\n")
     readonly property bool passed: answer !== null && answer.ok && testedKey === inputKey
-    readonly property bool insecure: signInSwitch.checked && catalogs.insecure(urlField.text)
+    readonly property bool insecure: signInSwitch.checked && accounts.insecure(urlField.text)
 
     title: qsTr("Add catalog")
     note: qsTr("Connect an OPDS feed: a public library such as Standard Ebooks, or your own Calibre, Calibre-Web, Kavita or Komga server.")
@@ -42,14 +42,14 @@ Dialog {
         testing = true
         addError = ""
         testedKey = inputKey
-        catalogs.testConnection(urlField.text, signInSwitch.checked ? userField.text : "",
+        accounts.test(urlField.text, signInSwitch.checked ? userField.text : "",
                                 signInSwitch.checked ? passwordField.text : "")
     }
 
     function add() {
         if (!passed)
             return
-        addError = catalogs.addCatalog(answer.url, nameField.text || answer.name,
+        addError = accounts.add(answer.url, nameField.text || answer.name,
                                        signInSwitch.checked ? userField.text : "",
                                        signInSwitch.checked ? passwordField.text : "", answer.version)
         if (addError.length === 0)
@@ -57,9 +57,9 @@ Dialog {
     }
 
     Connections {
-        target: dialog.catalogs
+        target: dialog.accounts
 
-        function onConnectionTested(answer) {
+        function onTested(answer) {
             if (!dialog.visible)
                 return
             dialog.testing = false

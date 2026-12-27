@@ -21,7 +21,7 @@ import httpx
 
 from avid.core.net import USER_AGENT, ServiceError, loggable, origin
 from avid.core.opds.atom import ParseError, parse_atom, parse_opensearch
-from avid.core.opds.model import Feed
+from avid.core.opds.model import Feed, Publication
 from avid.core.opds.opds2 import expand_template, parse_opds2
 
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
@@ -251,6 +251,21 @@ class OpdsClient:
                 raise OpdsError("format", f"the search description is broken: {exc}") from exc
             self._templates[link.href] = template
         return urljoin(link.href, expand_template(template, terms.strip())) if template else ""
+
+    def shelf(self, feed: Feed) -> tuple[str, str, list[Publication]]:
+        """The books to show on a catalog's front page (frame 11), as a title, a "See all"
+        address and the books: an OPDS 2 group of publications, or the feed behind the
+        root's "newest" link. Empty when there is none, or it fails to load."""
+        group = next((g for g in feed.groups if g.publications), None)
+        if group is not None:
+            return group.title.upper(), group.href, group.publications
+        newest = feed.newest()
+        if newest is None:
+            return "", "", []
+        try:
+            return "NEWEST", newest.href, self.feed(newest.href).publications
+        except OpdsError:
+            return "", "", []
 
     def download(
         self,

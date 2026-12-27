@@ -40,3 +40,12 @@ def file_url(path: Path | str | None) -> str:
 
 def cover_source(key: str | None, directory: Path) -> str:
     return file_url(directory / f"{key}.webp" if key else None)
+
+
+def sentence(text: str) -> str:
+    """An error message with a capital and a full stop."""
+    text = text.strip()
+    if not text:
+        return ""
+    text = text[0].upper() + text[1:]
+    return text if text.endswith((".", "!", "?")) else text + "."

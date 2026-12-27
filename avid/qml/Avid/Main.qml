@@ -8,8 +8,8 @@ Window {
 
     required property string startPage   // "library" | "gallery"
     property string page: startPage
-    property bool sidebarCollapsed: Backend.app.setting("sidebar.collapsed", "false") === "true"
-    property bool useSystemTitleBar: Backend.app.setting("window.systemTitleBar", "false") === "true"
+    property bool sidebarCollapsed: Backend.app.window.sidebarCollapsed
+    property bool useSystemTitleBar: Backend.app.window.systemTitleBar
 
     readonly property bool frameless: !useSystemTitleBar
     readonly property bool edgeToEdge: visibility === Window.Maximized || visibility === Window.FullScreen
@@ -24,8 +24,8 @@ Window {
                                                        : Backend.app.catalogs.active ? (Backend.app.catalogs.page.catalogName ?? "")
                                                        : (Backend.app.current.title ?? qsTr("Library")))
 
-    onSidebarCollapsedChanged: Backend.app.setSetting("sidebar.collapsed", sidebarCollapsed ? "true" : "false")
-    onUseSystemTitleBarChanged: Backend.app.setSetting("window.systemTitleBar", useSystemTitleBar ? "true" : "false")
+    onSidebarCollapsedChanged: Backend.app.window.sidebarCollapsed = sidebarCollapsed
+    onUseSystemTitleBarChanged: Backend.app.window.systemTitleBar = useSystemTitleBar
     color: Theme.bgWindow
     flags: frameless ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
 
@@ -155,14 +155,14 @@ Window {
     // The first catalog, or adding one when there is none yet.
     function browseCatalogs() {
         const catalogs = Backend.app.catalogs
-        if (catalogs.catalogs.count > 0)
-            catalogs.selectCatalog(catalogs.catalogs.get(0).catalogId)
+        if (catalogs.accounts.model.count > 0)
+            catalogs.selectCatalog(catalogs.accounts.model.get(0).catalogId)
         else
             addCatalogDialog.open()
     }
 
     function signIn(catalogId: int) {
-        const rows = Backend.app.catalogs.catalogs
+        const rows = Backend.app.catalogs.accounts.model
         for (let i = 0; i < rows.count; ++i) {
             const row = rows.get(i)
             if (row.catalogId === catalogId) {

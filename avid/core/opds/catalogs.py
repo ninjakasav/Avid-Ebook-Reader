@@ -127,15 +127,15 @@ class CatalogStore:
 
     def set_credentials(self, catalog_id: int, username: str, password: str) -> None:
         username = username.strip()
+        if username:
+            self._store_password(catalog_id, password)  # first: the keyring may refuse
+        else:
+            self.secrets.delete(catalog_id)
         with self.db.write() as conn:
             conn.execute(
                 "UPDATE catalogs SET auth = ?, username = ? WHERE id = ?",
                 ("basic" if username else "none", username, catalog_id),
             )
-        if username:
-            self._store_password(catalog_id, password)
-        else:
-            self.secrets.delete(catalog_id)
 
     def _store_password(self, catalog_id: int, password: str) -> None:
         try:
@@ -145,11 +145,3 @@ class CatalogStore:
 
     def password(self, catalog_id: int) -> str:
         return self.secrets.get(catalog_id)
-
-    def rename(self, catalog_id: int, name: str) -> None:
-        if not name.strip():
-            raise CatalogError("enter a name")
-        with self.db.write() as conn:
-            conn.execute(
-                "UPDATE catalogs SET name = ? WHERE id = ?", (name.strip()[:80], catalog_id)
-            )

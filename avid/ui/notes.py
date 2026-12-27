@@ -22,6 +22,7 @@ from avid.ui.models import DictListModel
 from avid.ui.notesync import NoteSyncController
 from avid.ui.reader.book import CurrentBook
 from avid.ui.reader.page import ReaderPage, Spot
+from avid.ui.settings import AppSettings
 
 SYNC_DELAY_MS = 4000
 FILTERS = ("all", "highlight", "note")
@@ -75,7 +76,7 @@ class NotesController(QObject):
         parent: QObject,
     ) -> None:
         super().__init__(parent)
-        self.db = db
+        self._saved = AppSettings(db)
         self.reader = reader
         self.web = web
         self.store = AnnotationStore(db)
@@ -84,9 +85,8 @@ class NotesController(QObject):
         self._all: list[Annotation] = []
         self._filter = "all"
         self._query = ""
-        self._open = db.get_setting("reader.notes.open") == "true"
-        color = db.get_setting("reader.notes.color")
-        self._color = color if color in COLORS else COLORS[0]  # the last one used
+        self._open = self._saved.notes_open
+        self._color = self._saved.highlight_color
         self._menu: dict[str, Any] = {}
         self._sync_state = ""
         self._sync_message = ""
@@ -220,7 +220,7 @@ class NotesController(QObject):
     def setOpen(self, on: bool) -> None:
         if on != self._open:
             self._open = on
-            self.db.set_setting("reader.notes.open", "true" if on else "false")
+            self._saved.notes_open = on
             self.changed.emit()
             if on:
                 self.syncNow()
@@ -292,7 +292,7 @@ class NotesController(QObject):
     def _use_color(self, color: str) -> None:
         if color != self._color:
             self._color = color
-            self.db.set_setting("reader.notes.color", color)
+            self._saved.highlight_color = color
 
     def key(self, name: str) -> None:
         """H or N in the page while the selection menu is open."""

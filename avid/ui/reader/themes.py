@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from avid.ui.fonts import BOOK
-
 LAYOUTS = (("two", "Two pages"), ("single", "Single page"), ("scroll", "Continuous"))
 
 
@@ -156,13 +154,6 @@ THEMES: dict[str, dict[str, Any]] = {
 # The page's surroundings and edge strips, from the interface's appearance (M7).
 CHROME = {"window": "#1B1B1B", "chrome": "#8C8C8C", "accent": "#D9A03C"}
 
-DEFAULT_FONT = {
-    "family": BOOK,
-    "size": 16.5,
-    "lineHeight": 1.62,
-    "override": False,
-    "width": 720,  # px, of one column of text
-}
 FONT_SIZES = (12, 13, 14, 15, 16, 16.5, 17, 18, 19, 20, 22, 24, 26, 28)
 LINE_HEIGHTS = (1.3, 1.4, 1.5, 1.62, 1.7, 1.8, 1.9, 2.0)
 COLUMN_WIDTHS = (440, 480, 520, 560, 600, 640, 680, 720, 760, 800, 860, 920, 1000, 1100, 1200)

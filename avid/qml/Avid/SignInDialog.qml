@@ -5,7 +5,7 @@ import QtQuick.Layouts
 Dialog {
     id: dialog
 
-    readonly property var catalogs: Backend.app.catalogs
+    readonly property var accounts: Backend.app.catalogs.accounts
     property int catalogId: -1
     property string catalogName: ""
     property string username: ""
@@ -31,11 +31,11 @@ Dialog {
             return
         busy = true
         error = ""
-        catalogs.signIn(catalogId, userField.text, passwordField.text)
+        accounts.signIn(catalogId, userField.text, passwordField.text)
     }
 
     Connections {
-        target: dialog.catalogs
+        target: dialog.accounts
 
         function onSignInFinished(answer) {
             if (!dialog.visible || answer.catalogId !== dialog.catalogId)

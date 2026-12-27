@@ -29,11 +29,13 @@ from avid.core.libraries import (
     group_books,
 )
 from avid.core.notesync.export import export_notes, notes_file_name
+from avid.core.opds.catalogs import CatalogStore
 from avid.core.scanner import Scanner, ScanResult, dry_run
 from avid.core.search import SearchIndex
 from avid.core.secrets import Secrets
 from avid.ui.appearance import AppearanceController
-from avid.ui.catalogs import CatalogController
+from avid.ui.catalogs.clients import CatalogClients
+from avid.ui.catalogs.controller import CatalogController
 from avid.ui.downloads import DownloadController
 from avid.ui.format import count_text, cover_source, palette_index
 from avid.ui.jobs import JobRunner
@@ -46,7 +48,9 @@ from avid.ui.models import (
 )
 from avid.ui.notesync import NoteSyncController
 from avid.ui.reader.controller import ReaderController
+from avid.ui.settings import AppSettings
 from avid.ui.sync import SyncController
+from avid.ui.window import WindowSettings
 
 log = logging.getLogger(__name__)
 
@@ -134,6 +138,8 @@ class AppController(QObject):
     ) -> None:
         super().__init__(parent)
         self.db = db
+        self._saved = AppSettings(db)
+        self._window = WindowSettings(db, self)
         self.store = LibraryStore(db)
         self.scanner = Scanner(db, covers)
         self.jobs = jobs or JobRunner(parent=self)
@@ -153,17 +159,12 @@ class AppController(QObject):
         self._follow_appearance()
         self._reader.closed.connect(self._reader_closed)
         self._reader.changed.connect(self._reader_changed)
-        self._catalogs = CatalogController(
-            db, self.jobs, secrets, transport=opds_transport, parent=self
-        )
+        clients = CatalogClients(CatalogStore(db, secrets), transport=opds_transport)
+        self._downloads = DownloadController(db, self.scanner, self.jobs, clients.get, parent=self)
+        self._downloads.bookIndexed.connect(self._book_indexed)
+        self._catalogs = CatalogController(db, self.jobs, clients, self._downloads, self)
         self._notesync.bookChanged.connect(self._notes_synced)
         self._catalogs.changed.connect(self.currentChanged)
-        self._downloads = DownloadController(
-            db, self.scanner, self.jobs, self._catalogs.client, parent=self
-        )
-        self._catalogs.downloads = self._downloads
-        self._downloads.entryChanged.connect(self._catalogs.entry_changed)
-        self._downloads.bookIndexed.connect(self._book_indexed)
         self._columns = 5
         self._groups: list = []
         self._works: list[dict[str, Any]] = []  # the current library or shelf, unfiltered
@@ -194,7 +195,7 @@ class AppController(QObject):
                 self.store.set_status(lib.id, "ready")
         self._reload_libraries()
         self._reload_continue()
-        saved = int(self.db.get_setting("library.current", "-1") or -1)
+        saved = self._saved.library
         ids = [row["libraryId"] for row in self._libraries.rows]
         self._select(saved if saved in ids else (ids[0] if ids else -1), "")
 
@@ -288,6 +289,7 @@ class AppController(QObject):
     # The grouped view: a header row per group, then rows of up to `columns` books.
     bookRows: BookRowsModel = Property(QObject, _get_rows, constant=True)  # type: ignore
     reader: ReaderController = Property(QObject, _get_reader, constant=True)  # type: ignore
+    window: WindowSettings = Property(QObject, lambda self: self._window, constant=True)  # type: ignore
     catalogs: CatalogController = Property(QObject, _get_catalogs, constant=True)  # type: ignore
     sync: SyncController = Property(QObject, _get_sync, constant=True)  # type: ignore
     noteSync: NoteSyncController = Property(QObject, _get_notesync, constant=True)  # type: ignore
@@ -347,7 +349,7 @@ class AppController(QObject):
                 "/".join(parts[:i]) for i in range(1, len(parts))
             )
         if library_id >= 0:
-            self.db.set_setting("library.current", str(library_id))
+            self._saved.library = library_id
         self._reload_shelves()
         self._reload_books()
         self.currentChanged.emit()
@@ -551,15 +553,6 @@ class AppController(QObject):
             self._dismissed[library_id] = lib.error_count
             self.currentChanged.emit()
 
-    @Slot(str, str, result=str)
-    def setting(self, key: str, default: str) -> str:
-        value = self.db.get_setting(key)
-        return default if value is None else value
-
-    @Slot(str, str)
-    def setSetting(self, key: str, value: str) -> None:
-        self.db.set_setting(key, value)
-
     # -- scanning ------------------------------------------------------------------------
 
     @Slot()
@@ -661,8 +654,7 @@ class AppController(QObject):
         }
         libs = self.store.list()
         self._libraries.set_rows(self._library_row(lib, scanning) for lib in libs)
-        if hasattr(self, "_downloads"):  # the "Save to" choices
-            self._downloads.libraries_changed()
+        self._downloads.libraries_changed()  # the "Save to" choices
         if self._watcher is not None:
             self._watcher.set_watched({lib.id: lib.root_path for lib in libs if lib.watch})
 
