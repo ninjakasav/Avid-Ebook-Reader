@@ -17,6 +17,7 @@ from avid.core.db import Database
 from avid.core.kosync import Progress
 from avid.core.libraries import LibraryStore
 from avid.core.reading import ReadingStore
+from avid.ui.koreader import XPOINTER_FORMATS, KoreaderSyncController
 from avid.ui.models import DictListModel
 from avid.ui.notes import NotesController
 from avid.ui.notesync import NoteSyncController
@@ -27,7 +28,6 @@ from avid.ui.reader.remote import RemotePlace
 from avid.ui.reader.search import BookSearch
 from avid.ui.reader.settings import ReaderSettings
 from avid.ui.shortcuts import page_keys, reader_shortcuts
-from avid.ui.sync import XPOINTER_FORMATS, SyncController
 from avid.ui.web import AvidSchemeHandler, book_url
 
 log = logging.getLogger(__name__)
@@ -50,14 +50,14 @@ class ReaderController(QObject):
     def __init__(
         self,
         db: Database,
-        sync: SyncController | None = None,
+        koreader: KoreaderSyncController | None = None,
         notesync: NoteSyncController | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self.library = LibraryStore(db)
         self.reading = ReadingStore(db)
-        self.sync = sync
+        self.koreader = koreader
         self.handler: AvidSchemeHandler | None = None  # set once Qt WebEngine is running
         self.web = ReaderPage(self)
         self.book: OpenBook | None = None
@@ -237,8 +237,8 @@ class ReaderController(QObject):
         self._sections = contents.sections
         self.changed.emit()
         self.notes.syncNow()
-        if self.sync is not None:
-            self.sync.pull(book.info.path, lambda p: self._remote_progress(book.id, p))
+        if self.koreader is not None:
+            self.koreader.pull(book.info.path, lambda p: self._remote_progress(book.id, p))
 
     def _relocated(self, location: Location) -> None:
         if self.book is None:
@@ -290,12 +290,12 @@ class ReaderController(QObject):
 
     def _push(self, force: bool = False) -> None:
         book = self.book
-        if self.sync is None or book is None or book.error:
+        if self.koreader is None or book is None or book.error:
             return
         if book.info.format not in XPOINTER_FORMATS:
             return  # KOReader couldn't place it; these sync by percentage, pull only
         at = self.location
-        self.sync.push(book.info.path, at.xpointer, at.fraction, force=force)
+        self.koreader.push(book.info.path, at.xpointer, at.fraction, force=force)
 
     def _remote_progress(self, book_id: int, progress: Progress) -> None:
         if self.book is not None and self.book.id == book_id:

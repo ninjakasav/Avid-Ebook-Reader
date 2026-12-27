@@ -97,7 +97,7 @@ body *:not(svg *) { max-width: 100% !important; }
 img, video { height: auto !important; object-fit: contain; }
 pre { white-space: pre-wrap !important; }
 table { table-layout: auto !important; }
-::selection { background: ${t.selection ?? 'rgba(217, 160, 60, .35)'}; }
+::selection { background: ${t.selection}; }
 hr { border-color: ${t.rule} !important; }
 ${f.override ? `
 html { font-size: ${f.size}px !important; }

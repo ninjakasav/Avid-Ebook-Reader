@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+SELECTION = "rgba(217, 160, 60, .35)"  # amber, for papers that don't bring their own
+
 LAYOUTS = (("two", "Two pages"), ("single", "Single page"), ("scroll", "Continuous"))
 
 
@@ -12,7 +14,7 @@ LAYOUTS = (("two", "Two pages"), ("single", "Single page"), ("scroll", "Continuo
 # colour; the editor-inspired ones also colour links and the selection. `strip` (the
 # page-turn strips) is only given where the default, the page a shade darker, would not
 # show (pure black).
-def _theme(label, page, ink, muted, rule, dark, link=None, selection=None, strip=None):
+def _theme(label, page, ink, muted, rule, dark, link=None, selection=SELECTION, strip=None):
     theme = {"label": label, "page": page, "ink": ink, "muted": muted, "rule": rule}
     theme["dark"] = dark
     for key, value in (("link", link), ("selection", selection), ("strip", strip)):

@@ -46,6 +46,7 @@ def _note(data: Any) -> RemoteNote | None:
 class BlinkoService(NoteService):
     name = "blinko"
     label = "Blinko"
+    token_hint = "Make an access token in Blinko's settings and paste it here."
 
     def __init__(
         self, server: str, token: str, *, transport: httpx.BaseTransport | None = None

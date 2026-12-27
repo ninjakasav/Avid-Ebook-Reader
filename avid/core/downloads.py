@@ -116,7 +116,7 @@ def verify(path: Path, fmt: str, content_type: str) -> str:
         if not is_zip:
             raise DownloadError("not a CBZ file")
         _check_zip(path)
-        return ".cbz"
+        return BY_NAME[fmt].suffixes[0]
     if fmt in ("mobi", "azw3"):
         if head[60:68] not in (b"BOOKMOBI", b"TEXtREAd"):
             raise DownloadError("not a Kindle (MOBI/AZW3) file")

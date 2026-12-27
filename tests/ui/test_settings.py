@@ -31,7 +31,7 @@ def ui(qtbot, qml_messages, tmp_path):  # noqa: F811
         CoverCache(tmp_path / "covers"),
         watch=False,
         secrets=Secrets(memory=True),
-        sync_transport=httpx.MockTransport(Server()),
+        koreader_transport=httpx.MockTransport(Server()),
         notes_transport=httpx.MockTransport(Blinko()),
     )
     with qtbot.waitSignal(controller.scans.finished, timeout=10_000):
@@ -132,7 +132,7 @@ def test_registering_for_koreader_sync(qtbot, ui):
     assert not auto.property("visible")
 
     QMetaObject.invokeMethod(find_item(content, "syncRegister"), "clicked")
-    qtbot.waitUntil(lambda: controller.sync.signedIn, timeout=5000)
+    qtbot.waitUntil(lambda: controller.koreaderSync.signedIn, timeout=5000)
     qtbot.wait(100)
     assert auto.property("visible") and auto.property("checked")
     assert not find_item(content, "syncServerField").property("visible")
@@ -140,14 +140,14 @@ def test_registering_for_koreader_sync(qtbot, ui):
     shot(window, "settings-sync.png")
 
     flip(auto)
-    assert not controller.sync.auto
+    assert not controller.koreaderSync.auto
     device = find_item(content, "syncDeviceField")
     device.setProperty("text", "  Study   desk ")
     QMetaObject.invokeMethod(device, "editingFinished")
-    assert controller.sync.deviceName == "Study desk"
+    assert controller.koreaderSync.deviceName == "Study desk"
 
     QMetaObject.invokeMethod(find_item(content, "syncSignOut"), "clicked")
-    assert not controller.sync.signedIn
+    assert not controller.koreaderSync.signedIn
     assert find_item(content, "syncPasswordField").property("text") == ""
     assert messages == []
 

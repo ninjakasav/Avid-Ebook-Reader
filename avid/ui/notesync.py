@@ -81,7 +81,10 @@ class NoteSyncController(QObject):
         return self._saved.notes_tag
 
     def _get_service_choices(self) -> list[dict[str, str]]:
-        return [{"value": k, "text": cls.label} for k, cls in notesync.SERVICES.items()]
+        return [
+            {"value": k, "text": cls.label, "hint": cls.token_hint}
+            for k, cls in notesync.SERVICES.items()
+        ]
 
     @property
     def active(self) -> bool:

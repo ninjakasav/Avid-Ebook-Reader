@@ -19,12 +19,12 @@ from avid.ui.catalogs.controller import CatalogController
 from avid.ui.downloads import DownloadController
 from avid.ui.export import NotesExporter
 from avid.ui.jobs import JobRunner
+from avid.ui.koreader import KoreaderSyncController
 from avid.ui.library.browser import LibraryBrowser
 from avid.ui.library.manager import LibraryManager
 from avid.ui.library.scans import ScanCoordinator
 from avid.ui.notesync import NoteSyncController
 from avid.ui.reader.controller import ReaderController
-from avid.ui.sync import SyncController
 from avid.ui.window import WindowSettings
 
 NOTES_QUIT_MS = 4000  # how long quitting waits for a note sync
@@ -40,7 +40,7 @@ class AppController(QObject):
         watch: bool = True,
         secrets: Secrets | None = None,
         opds_transport: httpx.BaseTransport | None = None,
-        sync_transport: httpx.BaseTransport | None = None,
+        koreader_transport: httpx.BaseTransport | None = None,
         notes_transport: httpx.BaseTransport | None = None,
         parent: QObject | None = None,
     ) -> None:
@@ -56,11 +56,13 @@ class AppController(QObject):
         self._scans = ScanCoordinator(store, scanner, jobs, watch=watch, parent=self)
         self._libraries = LibraryManager(store, self._scans, jobs, self)
         self._browser = LibraryBrowser(db, self._libraries, covers.directory, self)
-        self._sync = SyncController(db, jobs, secrets, transport=sync_transport, parent=self)
+        self._koreader = KoreaderSyncController(
+            db, jobs, secrets, transport=koreader_transport, parent=self
+        )
         self._notesync = NoteSyncController(
             db, jobs, secrets, transport=notes_transport, parent=self
         )
-        self._reader = ReaderController(db, self._sync, self._notesync, self)
+        self._reader = ReaderController(db, self._koreader, self._notesync, self)
         self._exporter = NotesExporter(db, self)
         clients = CatalogClients(CatalogStore(db, secrets), transport=opds_transport)
         self._downloads = DownloadController(db, scanner, jobs, clients.get, parent=self)
@@ -85,7 +87,9 @@ class AppController(QObject):
     exporter: NotesExporter = Property(QObject, lambda self: self._exporter, constant=True)  # type: ignore
     catalogs: CatalogController = Property(QObject, lambda self: self._catalogs, constant=True)  # type: ignore
     downloads: DownloadController = Property(QObject, lambda self: self._downloads, constant=True)  # type: ignore
-    sync: SyncController = Property(QObject, lambda self: self._sync, constant=True)  # type: ignore
+    koreaderSync: KoreaderSyncController = Property(  # type: ignore
+        QObject, lambda self: self._koreader, constant=True
+    )
     noteSync: NoteSyncController = Property(QObject, lambda self: self._notesync, constant=True)  # type: ignore
     appearance: AppearanceController = Property(  # type: ignore
         QObject, lambda self: self._appearance, constant=True

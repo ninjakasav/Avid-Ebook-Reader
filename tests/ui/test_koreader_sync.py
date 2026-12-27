@@ -9,7 +9,7 @@ from avid.core import kosync
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.secrets import Secrets
-from avid.ui import sync as sync_module
+from avid.ui import koreader as koreader_module
 from avid.ui.controller import AppController
 from tests.core import books
 from tests.core.test_kosync import Server
@@ -31,7 +31,7 @@ def app(qapp, qtbot, tmp_path, server):
         CoverCache(tmp_path / "covers"),
         watch=False,
         secrets=Secrets(memory=True),
-        sync_transport=httpx.MockTransport(server),
+        koreader_transport=httpx.MockTransport(server),
     )
     with qtbot.waitSignal(ctl.scans.finished, timeout=10_000):
         ctl.libraries.add(str(root), "", "folders", "epub", False)
@@ -55,7 +55,7 @@ def pushes(server: Server) -> list[dict]:
 
 
 def test_registering_signing_in_and_out(qtbot, app, server):
-    sync = app.sync
+    sync = app.koreaderSync
     assert not sync.signedIn
     assert sync.server == kosync.DEFAULT_SERVER
     sign_in(qtbot, sync)
@@ -73,8 +73,8 @@ def test_registering_signing_in_and_out(qtbot, app, server):
 
 
 def test_progress_is_pushed_while_reading_and_on_close(qtbot, app, server, monkeypatch):
-    sign_in(qtbot, app.sync)
-    sync = app.sync
+    sign_in(qtbot, app.koreaderSync)
+    sync = app.koreaderSync
     sync.setDeviceName("Desk")
     reader = app.reader
     reader.openBook(book_id(app, "epub"))
@@ -97,7 +97,7 @@ def test_progress_is_pushed_while_reading_and_on_close(qtbot, app, server, monke
     qtbot.waitUntil(lambda: len(pushes(server)) == 2, timeout=5000)
     assert pushes(server)[1]["progress"] == xp.format(2)
 
-    monkeypatch.setattr(sync_module, "PUSH_INTERVAL", 0)
+    monkeypatch.setattr(koreader_module, "PUSH_INTERVAL", 0)
     sync.setAuto(False)
     reader.openBook(book_id(app, "epub"))
     relocate(reader, 30, "epubcfi(/6/4!/4/6)", xpointer=xp.format(3))
@@ -107,7 +107,7 @@ def test_progress_is_pushed_while_reading_and_on_close(qtbot, app, server, monke
 
 
 def test_another_device_s_place_is_offered_on_opening(qtbot, app, server):
-    sign_in(qtbot, app.sync)
+    sign_in(qtbot, app.koreaderSync)
     reader = app.reader
     bid = book_id(app, "epub")
     path = app.db.query(

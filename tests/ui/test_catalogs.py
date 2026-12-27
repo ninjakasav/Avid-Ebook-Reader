@@ -251,3 +251,14 @@ def test_covers_arrive_after_leaving_a_page_and_coming_back(qtbot, app):
     assert not any(r["coverSource"] for r in catalogs.publications.rows)
     gate.set()
     qtbot.waitUntil(lambda: all(r["coverSource"] for r in catalogs.publications.rows), timeout=5000)
+
+
+def test_a_cover_that_arrives_after_quitting_is_ignored(app):
+    covers = app.catalogs.covers
+    arrived = []
+    covers.arrived.connect(lambda key, _source: arrived.append(key))
+    covers._fetched("a", covers._directory / "a.png")
+    assert arrived == ["a"]
+    covers.shutdown()
+    covers._fetched("b", covers._directory / "b.png")  # delivered late, by the job runner
+    assert arrived == ["a"]

@@ -31,6 +31,7 @@ class RemoteNote:
 class NoteService(ABC):
     name: ClassVar[str]  # the settings value, e.g. "blinko"
     label: ClassVar[str]  # what Settings shows, e.g. "Blinko"
+    token_hint: ClassVar[str]  # where the user gets an access token, as a sentence
 
     @abstractmethod
     def check(self) -> None:

@@ -38,7 +38,7 @@ def default_device_name() -> str:
     return platform.node() or "Avid"
 
 
-class SyncController(QObject):
+class KoreaderSyncController(QObject):
     changed = Signal()
 
     def __init__(

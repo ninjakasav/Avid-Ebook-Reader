@@ -344,6 +344,7 @@ def _contrast(a: str, b: str) -> float:
 @pytest.mark.parametrize("name", list(THEMES))
 def test_every_theme_is_complete_and_readable(name):
     theme = THEMES[name]
+    assert theme["selection"]  # the page has no default of its own
     for key in ("page", "ink", "muted", "rule"):
         assert re.fullmatch(r"#[0-9A-F]{6}", theme[key]), (name, key)
     assert _contrast(theme["ink"], theme["page"]) >= 4.5, name

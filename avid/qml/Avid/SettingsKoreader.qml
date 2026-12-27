@@ -5,7 +5,7 @@ import QtQuick.Layouts
 SettingsSection {
     id: section
 
-    readonly property var sync: Backend.app.sync
+    readonly property var sync: Backend.app.koreaderSync
 
     title: qsTr("KOREADER SYNC")
 

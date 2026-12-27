@@ -16,6 +16,7 @@ from avid.core.downloads import (
     safe_part,
     verify,
 )
+from avid.core.formats import FORMATS
 from avid.core.libraries import LibraryStore
 from avid.core.opds.catalogs import CatalogStore
 from avid.core.secrets import Secrets
@@ -71,6 +72,14 @@ def test_destination_refuses_a_symlink_out_of_the_library(tmp_path):
     (lib / "OPDS" / "Evil").symlink_to(outside)
     with pytest.raises(DownloadError):
         destination(lib, "Evil", "Book", "", "epub")
+
+
+def test_every_format_avid_reads_can_be_downloaded(tmp_path):
+    page = tmp_path / "page"
+    page.write_bytes(b"<!doctype html><title>Sign in</title>")
+    for fmt in FORMATS:  # each has its own check, which a page fails
+        with pytest.raises(DownloadError, match=r"^not an? "):
+            verify(page, fmt.name, "")
 
 
 def test_verify_accepts_books_and_refuses_pages(tmp_path):

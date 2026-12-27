@@ -39,6 +39,7 @@ class CoverFetcher(QObject):
         self._wanted: dict[str, tuple[int, str]] = {}  # key → catalog, URL; for this page
         self._pending: set[str] = set()  # in the pool
         self._failed: set[str] = set()
+        self._closed = False
 
     def fields(self, url: str) -> dict[str, str]:
         """A row's cover fields: the file if it is here already, and what to fetch if not.
@@ -67,6 +68,7 @@ class CoverFetcher(QObject):
         self._wanted = {}
 
     def shutdown(self) -> None:
+        self._closed = True  # a cover on its way may arrive after this object is gone
         self.leave()
         self._pool.shutdown(wait=False, cancel_futures=True)
 
@@ -105,6 +107,8 @@ class CoverFetcher(QObject):
             self._submit(key)
 
     def _fetched(self, key: str, path: Path | None) -> None:
+        if self._closed:
+            return
         self._pending.discard(key)
         if path is None:
             self._failed.add(key)

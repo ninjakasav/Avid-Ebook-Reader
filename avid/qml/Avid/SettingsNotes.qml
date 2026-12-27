@@ -6,6 +6,7 @@ SettingsSection {
     id: section
 
     readonly property var noteSync: Backend.app.noteSync
+    readonly property string tokenHint: noteSync.serviceChoices[notesService.currentIndex]?.hint ?? ""
 
     title: qsTr("NOTES SYNC")
 
@@ -16,7 +17,7 @@ SettingsSection {
                     .arg(section.noteSync.serviceLabel)
                     .arg(section.noteSync.server.replace(/^https?:\/\//, ""))
                     .arg(section.noteSync.tag)
-              : qsTr("Keep your highlights and notes on a note server, one note per book. Make an access token in Blinko's settings and paste it here.")
+              : qsTr("Keep your highlights and notes on a note server, one note per book.") + " " + section.tokenHint
         color: Theme.textSecondary
     }
 
