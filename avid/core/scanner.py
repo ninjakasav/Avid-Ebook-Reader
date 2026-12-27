@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import sqlite3
 import threading
 import time
 from collections import Counter
@@ -138,6 +139,53 @@ def shelf_of(rel_path: str) -> str:
     return os.path.dirname(rel_path)
 
 
+# -- comparing the folder with the index ----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class KnownFile:
+    """A file as the index has it."""
+
+    id: int
+    rel_path: str
+    size: int
+    mtime: float
+    fingerprint: str
+
+
+@dataclass
+class ScanPlan:
+    """What a scan has to do."""
+
+    new: list[DiskFile]
+    changed: list[DiskFile]
+    changed_ids: dict[str, int]  # path → book id, for `changed`
+    gone: dict[str, KnownFile]  # by path
+    stale_errors: list[str]  # paths of unreadable files that are gone too
+    unchanged: int
+
+
+def compare(
+    disk: dict[str, DiskFile], known: dict[str, KnownFile], failed: dict[str, DiskFile]
+) -> ScanPlan:
+    """The differences between the folder and the index. `failed` is the files that
+    couldn't be read, as they were then: they are tried again only once they change."""
+
+    def is_changed(f: DiskFile) -> bool:
+        k = known[f.rel_path]
+        return (k.size, k.mtime) != (f.size, f.mtime)
+
+    changed = [f for rel, f in disk.items() if rel in known and is_changed(f)]
+    return ScanPlan(
+        new=[f for rel, f in disk.items() if rel not in known and failed.get(rel) != f],
+        changed=changed,
+        changed_ids={f.rel_path: known[f.rel_path].id for f in changed},
+        gone={rel: k for rel, k in known.items() if rel not in disk},
+        stale_errors=[rel for rel in failed if rel not in disk],
+        unchanged=len(disk.keys() & known.keys()) - len(changed),
+    )
+
+
 # -- scanning -----------------------------------------------------------------------------
 
 
@@ -150,10 +198,30 @@ class _Extracted:
     cover_key: str | None = None
 
 
-INSERT_ERROR = (
-    "INSERT OR REPLACE INTO scan_errors (library_id, rel_path, error, size, mtime)"
-    " VALUES (?, ?, ?, ?, ?)"
-)
+CANCELLED = "cancelled"
+
+
+class _Run:
+    """How far a scan is: reports it, at most twenty times a second, and stops when asked."""
+
+    def __init__(
+        self, total: int, progress: Progress | None, cancel: threading.Event | None
+    ) -> None:
+        self.total = total
+        self.done = 0
+        self.cancel = cancel
+        self._progress = progress
+        self._last_report = 0.0
+
+    def report(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if self._progress and (force or now - self._last_report > 0.05):
+            self._last_report = now
+            self._progress(self.done, self.total)
+
+    def check_cancel(self) -> None:
+        if self.cancel is not None and self.cancel.is_set():
+            raise ScanCancelled
 
 
 class Scanner:
@@ -182,134 +250,24 @@ class Scanner:
             return result
 
         self.store.set_status(library_id, "scanning")
-        version_key = f"scanner.version.{library_id}"
-        if self.db.get_setting(version_key) != SCANNER_VERSION:
-            # Readers changed: read every file again, and retry the ones that failed.
-            with self.db.write() as conn:
-                conn.execute("DELETE FROM scan_errors WHERE library_id = ?", (library_id,))
-                conn.execute("UPDATE books SET mtime = -1 WHERE library_id = ?", (library_id,))
-                conn.execute(
-                    "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-                    (version_key, SCANNER_VERSION),
-                )
+        self._reread_after_upgrade(library_id)
         try:
             disk = {f.rel_path: f for f in walk(root)}
-            known = {
-                row["rel_path"]: row
-                for row in self.db.query(
-                    "SELECT id, rel_path, size, mtime, fingerprint, cover_key FROM books"
-                    " WHERE library_id = ?",
-                    (library_id,),
-                )
-            }
+            known = self._known(library_id)
             if not disk and known and _looks_unmounted(root):
                 # An empty mount point: the share is gone, not every book in it.
-                self.store.set_status(library_id, "offline")
                 result.offline = True
                 return result
 
-            failed = {
-                row["rel_path"]: row
-                for row in self.db.query(
-                    "SELECT rel_path, size, mtime FROM scan_errors WHERE library_id = ?",
-                    (library_id,),
-                )
-            }
-            new: list[DiskFile] = []
-            changed: list[DiskFile] = []
-            for rel, f in disk.items():
-                row = known.get(rel)
-                if row is None:
-                    err = failed.get(rel)
-                    if err is not None and err["size"] == f.size and err["mtime"] == f.mtime:
-                        continue  # still the same unreadable file
-                    new.append(f)
-                elif row["size"] != f.size or row["mtime"] != f.mtime:
-                    changed.append(f)
-                else:
-                    result.unchanged += 1
-            gone = {rel: row for rel, row in known.items() if rel not in disk}
-
-            total = len(new) + len(changed)
-            done = 0
-            last_report = 0.0
-
-            def report(force: bool = False) -> None:
-                nonlocal last_report
-                now = time.monotonic()
-                if progress and (force or now - last_report > 0.05):
-                    last_report = now
-                    progress(done, total)
-
-            def check_cancel() -> None:
-                if cancel is not None and cancel.is_set():
-                    raise ScanCancelled
-
-            report(force=True)
-
-            # Moves: a new path with the fingerprint of a file that disappeared.
-            if gone and new:
-                by_fp = {row["fingerprint"]: row for row in gone.values()}
-                remaining: list[DiskFile] = []
-                moves: list[tuple[DiskFile, int, str]] = []
-                for f in new:
-                    check_cancel()
-                    try:
-                        fp = fingerprint(os.path.join(root, f.rel_path), f.size)
-                    except OSError:
-                        remaining.append(f)
-                        continue
-                    row = by_fp.pop(fp, None)
-                    if row is None:
-                        remaining.append(f)
-                    else:
-                        moves.append((f, row["id"], row["rel_path"]))
-                        gone.pop(row["rel_path"], None)
-                        done += 1
-                if moves:
-                    with self.db.write() as conn:
-                        conn.executemany(
-                            "UPDATE books SET rel_path = ?, shelf_path = ?, mtime = ?, missing = 0"
-                            " WHERE id = ?",
-                            [
-                                (f.rel_path, shelf_of(f.rel_path), f.mtime, bid)
-                                for f, bid, _ in moves
-                            ],
-                        )
-                    result.moved = len(moves)
-                new = remaining
-                report()
-
-            # Extract metadata and covers in parallel, write in batches.
-            changed_ids = {f.rel_path: known[f.rel_path]["id"] for f in changed}
-            pending: list[_Extracted] = []
-            with ThreadPoolExecutor(self.workers, thread_name_prefix="avid-scan") as pool:
-                jobs = [*new, *changed]
-                for item in pool.map(lambda f: self._extract(root, f, cancel), jobs):
-                    check_cancel()
-                    pending.append(item)
-                    done += 1
-                    if len(pending) >= WRITE_BATCH:
-                        self._write(library_id, pending, changed_ids, result)
-                        pending.clear()
-                    report()
-                if pending:
-                    self._write(library_id, pending, changed_ids, result)
-
-            with self.db.write() as conn:
-                if gone:
-                    conn.executemany(
-                        "DELETE FROM books WHERE id = ?", [(row["id"],) for row in gone.values()]
-                    )
-                    result.removed = len(gone)
-                # Errors for files that are gone no longer apply.
-                stale = [rel for rel in failed if rel not in disk]
-                conn.executemany(
-                    "DELETE FROM scan_errors WHERE library_id = ? AND rel_path = ?",
-                    [(library_id, rel) for rel in stale],
-                )
+            plan = compare(disk, known, self._failed(library_id))
+            result.unchanged = plan.unchanged
+            run = _Run(len(plan.new) + len(plan.changed), progress, cancel)
+            run.report(force=True)
+            result.moved = self._apply_moves(root, plan, run)
+            self._read_and_write(library_id, root, plan, run, result)
+            result.removed = self._remove_gone(library_id, plan)
             assign_works(self.db, library_id)
-            report(force=True)
+            run.report(force=True)
         except ScanCancelled:
             result.cancelled = True
             assign_works(self.db, library_id)  # group what was indexed before the cancel
@@ -319,6 +277,97 @@ class Scanner:
             result.seconds = time.monotonic() - started
         result.errors = len(self.store.scan_errors(library_id))
         return result
+
+    # -- the stages of a scan ------------------------------------------------------------
+
+    def _reread_after_upgrade(self, library_id: int) -> None:
+        """When the readers changed, read every file again and retry the ones that failed."""
+        version_key = f"scanner.version.{library_id}"
+        if self.db.get_setting(version_key) == SCANNER_VERSION:
+            return
+        with self.db.write() as conn:
+            conn.execute("DELETE FROM scan_errors WHERE library_id = ?", (library_id,))
+            conn.execute("UPDATE books SET mtime = -1 WHERE library_id = ?", (library_id,))
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+                (version_key, SCANNER_VERSION),
+            )
+
+    def _known(self, library_id: int) -> dict[str, KnownFile]:
+        rows = self.db.query(
+            "SELECT id, rel_path, size, mtime, fingerprint FROM books WHERE library_id = ?",
+            (library_id,),
+        )
+        return {row["rel_path"]: KnownFile(**dict(row)) for row in rows}
+
+    def _failed(self, library_id: int) -> dict[str, DiskFile]:
+        rows = self.db.query(
+            "SELECT rel_path, size, mtime FROM scan_errors WHERE library_id = ?", (library_id,)
+        )
+        return {row["rel_path"]: DiskFile(**dict(row)) for row in rows}
+
+    def _apply_moves(self, root: str, plan: ScanPlan, run: _Run) -> int:
+        """Treat a new path with the fingerprint of a file that disappeared as that file,
+        moved. Takes the moves out of the plan and returns how many there were."""
+        if not plan.gone or not plan.new:
+            return 0
+        by_fingerprint = {k.fingerprint: k for k in plan.gone.values()}
+        moves: list[tuple[DiskFile, KnownFile]] = []
+        still_new: list[DiskFile] = []
+        for f in plan.new:
+            run.check_cancel()
+            try:
+                old = by_fingerprint.pop(fingerprint(os.path.join(root, f.rel_path), f.size), None)
+            except OSError:
+                old = None
+            if old is None:
+                still_new.append(f)
+            else:
+                moves.append((f, old))
+                run.done += 1
+        if moves:
+            with self.db.write() as conn:
+                conn.executemany(
+                    "UPDATE books SET rel_path = ?, shelf_path = ?, mtime = ?, missing = 0"
+                    " WHERE id = ?",
+                    [(f.rel_path, shelf_of(f.rel_path), f.mtime, old.id) for f, old in moves],
+                )
+        for _, old in moves:
+            del plan.gone[old.rel_path]
+        plan.new = still_new
+        run.report()
+        return len(moves)
+
+    def _read_and_write(
+        self, library_id: int, root: str, plan: ScanPlan, run: _Run, result: ScanResult
+    ) -> None:
+        """Read metadata and covers in parallel, and write them in batches."""
+        pending: list[_Extracted] = []
+        with ThreadPoolExecutor(self.workers, thread_name_prefix="avid-scan") as pool:
+            jobs = [*plan.new, *plan.changed]
+            for item in pool.map(lambda f: self._extract(root, f, run.cancel), jobs):
+                run.check_cancel()
+                pending.append(item)
+                run.done += 1
+                if len(pending) >= WRITE_BATCH:
+                    self._write(library_id, pending, plan.changed_ids, result)
+                    pending.clear()
+                run.report()
+            if pending:
+                self._write(library_id, pending, plan.changed_ids, result)
+
+    def _remove_gone(self, library_id: int, plan: ScanPlan) -> int:
+        with self.db.write() as conn:
+            conn.executemany(
+                "DELETE FROM books WHERE id = ?", [(k.id,) for k in plan.gone.values()]
+            )
+            conn.executemany(
+                "DELETE FROM scan_errors WHERE library_id = ? AND rel_path = ?",
+                [(library_id, rel) for rel in plan.stale_errors],
+            )
+        return len(plan.gone)
+
+    # -- one file ------------------------------------------------------------------------
 
     def index_file(self, library_id: int, rel_path: str) -> int | None:
         """Add or refresh one file without scanning the whole library (a finished
@@ -344,7 +393,7 @@ class Scanner:
     def _extract(self, root: str, f: DiskFile, cancel: threading.Event | None) -> _Extracted:
         item = _Extracted(f)
         if cancel is not None and cancel.is_set():
-            item.error = "cancelled"
+            item.error = CANCELLED
             return item
         path = os.path.join(root, f.rel_path)
         try:
@@ -365,74 +414,84 @@ class Scanner:
         changed_ids: dict[str, int],
         result: ScanResult,
     ) -> None:
-        now = time.time()
         with self.db.write() as conn:
             for item in items:
-                f = item.file
-                if item.error == "cancelled":
+                if item.error == CANCELLED:
                     continue
-                if item.error is not None or item.meta is None or item.fingerprint is None:
-                    conn.execute(
-                        INSERT_ERROR,
-                        (library_id, f.rel_path, item.error or "unreadable", f.size, f.mtime),
-                    )
-                    if f.rel_path in changed_ids:  # a book that became unreadable leaves the grid
-                        conn.execute("DELETE FROM books WHERE id = ?", (changed_ids[f.rel_path],))
+                book_id = changed_ids.get(item.file.rel_path)
+                if item.error is not None or item.meta is None:
+                    _write_error(conn, library_id, item, book_id)
                     continue
-                conn.execute(
-                    "DELETE FROM scan_errors WHERE library_id = ? AND rel_path = ?",
-                    (library_id, f.rel_path),
-                )
-                m = item.meta
-                work_hint = m.work_hint or identity_hint(m.title, m.authors)
-                values = (
-                    format_of(f.rel_path),
-                    f.size,
-                    f.mtime,
-                    item.fingerprint,
-                    m.title,
-                    sort_title(m.title),
-                    " & ".join(m.authors),
-                    m.series,
-                    m.series_index,
-                    m.language,
-                    m.identifier,
-                    m.publisher,
-                    m.description,
-                    item.cover_key,
-                    shelf_of(f.rel_path),
-                    work_hint,
-                    m.year,
-                    m.author_sort or "",
-                )
-                if f.rel_path in changed_ids:
-                    conn.execute(
-                        """UPDATE books SET format=?, size=?, mtime=?, fingerprint=?, title=?,
-                           sort_title=?, authors=?, series=?, series_index=?, language=?,
-                           identifier=?, publisher=?, description=?, cover_key=?, shelf_path=?,
-                           work_hint=?, year=?, author_sort=?, missing=0 WHERE id=?""",
-                        (*values, changed_ids[f.rel_path]),
-                    )
-                    book_id = changed_ids[f.rel_path]
-                    result.updated += 1
-                else:
-                    # The hint serves as the work_key until assign_works settles it, so a
-                    # library shown during its first scan has one card for each book.
-                    conn.execute(
-                        """INSERT INTO books (format, size, mtime, fingerprint, title, sort_title,
-                           authors, series, series_index, language, identifier, publisher,
-                           description, cover_key, shelf_path, work_hint, year, author_sort,
-                           work_key, library_id, rel_path, added_at)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                        (*values, work_hint, library_id, f.rel_path, now),
-                    )
-                    book_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+                _write_book(conn, library_id, item, item.meta, book_id)
+                if book_id is None:
                     result.added += 1
-                conn.execute("DELETE FROM book_tags WHERE book_id = ?", (book_id,))
-                conn.executemany(
-                    "INSERT OR IGNORE INTO book_tags (book_id, tag) VALUES (?, ?)",
-                    [(book_id, tag) for tag in m.tags],
-                )
+                else:
+                    result.updated += 1
+
+
+def _write_error(
+    conn: sqlite3.Connection, library_id: int, item: _Extracted, book_id: int | None
+) -> None:
+    f = item.file
+    conn.execute(
+        "INSERT OR REPLACE INTO scan_errors (library_id, rel_path, error, size, mtime)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (library_id, f.rel_path, item.error or "unreadable", f.size, f.mtime),
+    )
+    if book_id is not None:  # a book that became unreadable leaves the grid
+        conn.execute("DELETE FROM books WHERE id = ?", (book_id,))
+
+
+def _write_book(
+    conn: sqlite3.Connection, library_id: int, item: _Extracted, m: BookMeta, book_id: int | None
+) -> None:
+    """Add a book, or update the one with this id."""
+    f = item.file
+    conn.execute(
+        "DELETE FROM scan_errors WHERE library_id = ? AND rel_path = ?", (library_id, f.rel_path)
+    )
+    values = {
+        "format": format_of(f.rel_path),
+        "size": f.size,
+        "mtime": f.mtime,
+        "fingerprint": item.fingerprint,
+        "title": m.title,
+        "sort_title": sort_title(m.title),
+        "authors": " & ".join(m.authors),
+        "series": m.series,
+        "series_index": m.series_index,
+        "language": m.language,
+        "identifier": m.identifier,
+        "publisher": m.publisher,
+        "description": m.description,
+        "cover_key": item.cover_key,
+        "shelf_path": shelf_of(f.rel_path),
+        "work_hint": m.work_hint or identity_hint(m.title, m.authors),
+        "year": m.year,
+        "author_sort": m.author_sort or "",
+    }
+    if book_id is not None:
+        columns = ", ".join(f"{name} = :{name}" for name in values)
+        conn.execute(
+            f"UPDATE books SET {columns}, missing = 0 WHERE id = :id", {**values, "id": book_id}
+        )
+    else:
+        # The hint serves as the work_key until assign_works settles it, so a library
+        # shown during its first scan has one card for each book.
+        values |= {
+            "work_key": values["work_hint"],
+            "library_id": library_id,
+            "rel_path": f.rel_path,
+            "added_at": time.time(),
+        }
+        names, places = ", ".join(values), ", ".join(f":{name}" for name in values)
+        cursor = conn.execute(f"INSERT INTO books ({names}) VALUES ({places})", values)
+        book_id = cursor.lastrowid
+    conn.execute("DELETE FROM book_tags WHERE book_id = ?", (book_id,))
+    conn.executemany(
+        "INSERT OR IGNORE INTO book_tags (book_id, tag) VALUES (?, ?)",
+        [(book_id, tag) for tag in m.tags],
+    )
 
 
 # -- grouping formats into books -------------------------------------------------------

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import threading
 import time
 from concurrent.futures import Future
@@ -18,7 +17,6 @@ from PySide6.QtGui import QDesktopServices
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.formats import FORMAT_PRIORITY, format_label
-from avid.core.kosync import partial_md5
 from avid.core.libraries import (
     GROUP_BY,
     SHELF_SOURCES,
@@ -30,7 +28,7 @@ from avid.core.libraries import (
     display_path,
     group_books,
 )
-from avid.core.notesync.document import BookKey, render
+from avid.core.notesync.export import export_notes, notes_file_name
 from avid.core.scanner import Scanner, ScanResult, dry_run
 from avid.core.search import SearchIndex
 from avid.core.secrets import Secrets
@@ -114,13 +112,6 @@ def book_row(b: dict[str, Any], covers: Path) -> dict[str, Any]:
         "highlights": b["highlights"],
         "notes": b["notes"],
     }
-
-
-def notes_file_name(title: str) -> str:
-    """'Dune - Notes.md': a file name any file system takes."""
-    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", title)
-    name = " ".join(name.split()).strip(". ")[:100].strip()
-    return f"{name or 'Book'} - Notes.md"
 
 
 class AppController(QObject):
@@ -833,39 +824,22 @@ class AppController(QObject):
     @Slot(int, result=QUrl)
     def notesFile(self, book_id: int) -> QUrl:
         """Where Export notes… offers to save a book's notes."""
-        rows = self.db.query("SELECT title FROM books WHERE id = ?", (book_id,))
+        book = self.store.book_info(book_id)
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
-        name = notes_file_name((rows[0]["title"] or "") if rows else "")
+        name = notes_file_name(book.title if book else "")
         return QUrl.fromLocalFile(os.path.join(folder, name))
 
     @Slot(int, str, bool, result=str)
     def exportNotes(self, book_id: int, path_or_url: str, plain: bool) -> str:
-        """Save a book's highlights and notes as Markdown: the document a note service
-        gets, or with `plain` the same without Avid's markers. Returns an error message,
-        or "" when the file was written."""
-        rows = self.db.query(
-            "SELECT title, authors, identifier FROM books WHERE id = ?", (book_id,)
-        )
-        if not rows:
+        """Save a book's highlights and notes as Markdown, or as plain text without Avid's
+        markers. Returns an error message, or "" when the file was written."""
+        book = self.store.book_info(book_id)
+        if book is None:
             return "This book is no longer in the library."
-        book = rows[0]
-        source = self.store.book_path(book_id) or ""
-        key = None
-        if not plain:
-            try:
-                md5 = partial_md5(source)
-            except OSError:
-                md5 = ""  # the book's file is away; its notes are here all the same
-            key = BookKey(md5, book["identifier"] or "")
-        content = render(
-            book["title"] or os.path.basename(source),
-            (book["authors"] or "").replace(" & ", ", "),
-            self._reader.notes.store.list(book_id),
-            key,
-            "" if plain else self._notesync._get_tag(),
-        )
+        annotations = self._reader.notes.store.list(book_id)
+        path = Path(to_path(path_or_url))
         try:
-            Path(to_path(path_or_url)).write_text(content, encoding="utf-8")
+            export_notes(book, annotations, path, plain=plain, tag=self._notesync.tag)
         except OSError as exc:
             return f"The notes could not be saved: {exc.strerror or exc}."
         return ""

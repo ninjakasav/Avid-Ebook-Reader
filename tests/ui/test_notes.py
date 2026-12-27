@@ -11,7 +11,8 @@ from PySide6.QtCore import QUrl
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.notesync.document import parse
-from avid.ui.controller import AppController, notes_file_name
+from avid.core.notesync.export import notes_file_name
+from avid.ui.controller import AppController
 from tests.core import books
 from tests.core.test_notesync import Blinko
 from tests.ui.test_reader import book_id, relocate, sent
@@ -372,3 +373,57 @@ def test_after_the_bin_another_device_s_fresh_note_is_taken_up(app, qtbot, blink
     link = notes.store.link(reader.bookId)
     assert link is not None and link.remote_id == "7" and len(blinko.notes) == 2
     assert "edited elsewhere" in rows(notes)[0]["body"]
+
+
+def during_the_next_sync(app, blinko, edit):
+    """Run `edit` on the GUI thread's side of a sync: after it read this device's notes
+    and before its result is stored."""
+    asked, go = threading.Event(), threading.Event()
+
+    def slow(request):
+        asked.set()
+        go.wait(10)
+        return blinko(request)
+
+    app.noteSync.transport = httpx.MockTransport(slow)
+    app.reader.notesController.syncNow()
+    assert asked.wait(5)
+    edit()
+    app.noteSync.transport = httpx.MockTransport(blinko)
+    go.set()
+    assert app.noteSync.wait(10_000)
+
+
+def test_edits_made_during_a_sync_are_kept_and_sent(app, qtbot, blinko):
+    connect(app, qtbot)
+    _reader, notes = open_dune(app)
+    edited, removed = notes.addNote("First."), notes.addNote("Second.")
+    notes.syncNow()
+    synced(qtbot, notes)
+    (note,) = blinko.notes.values()
+
+    def edit():
+        notes.setBody(edited, "First, edited.")
+        notes.remove(removed)
+        notes.addNote("Third.")
+
+    during_the_next_sync(app, blinko, edit)
+    assert sorted(r["body"] for r in rows(notes)) == ["First, edited.", "Third."]
+    assert sorted(a.body for a in parse(note["content"]).annotations) == [
+        "First, edited.",
+        "Third.",
+    ]
+
+
+def test_a_server_edit_survives_an_edit_made_here_during_the_sync(app, qtbot, blinko):
+    connect(app, qtbot)
+    _reader, notes = open_dune(app)
+    uid = notes.addNote("First.")
+    notes.syncNow()
+    synced(qtbot, notes)
+    (note,) = blinko.notes.values()
+    note["content"] = note["content"].replace("First.", "Changed on the server.")
+    during_the_next_sync(app, blinko, lambda: notes.setBody(uid, "Changed here."))
+    (row,) = rows(notes)
+    for text in (row["body"], note["content"]):
+        assert "Changed here." in text and "Changed on the server." in text

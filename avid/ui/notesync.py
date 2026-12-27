@@ -1,27 +1,25 @@
 """Note sync for QML: the account (Settings) and syncing a book's note.
 
-Each book's highlights and notes live as one note on the service (see
-``avid/core/notesync``). A sync fetches that note, merges it with this device's
-annotations and the copy from the last sync, writes the result back where it changed,
-and remembers it as the next merge's base. Network calls run on the job pool and never
-hold up reading or writing notes.
+Each book's highlights and notes live as one note on the service. What a sync does is in
+``avid/core/notesync/engine.py``; this decides when one runs and says how it went. Network
+calls run on the job pool and never hold up reading or writing notes.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Any
 
 import httpx
 from PySide6.QtCore import Property, QEventLoop, QObject, QTimer, Signal, Slot
 
-from avid.core import kosync, notesync
-from avid.core.annotations import Annotation, AnnotationStore
+from avid.core import notesync
+from avid.core.annotations import AnnotationStore
 from avid.core.db import Database
-from avid.core.notesync.document import DEFAULT_TAG, BookKey, parse, render
-from avid.core.notesync.merge import merge
+from avid.core.libraries import BookInfo
+from avid.core.notesync.document import DEFAULT_TAG
+from avid.core.notesync.engine import SyncResult, store_result, sync_note
 from avid.core.secrets import Secrets
 from avid.ui.jobs import JobRunner
 
@@ -30,26 +28,6 @@ log = logging.getLogger(__name__)
 
 def secret_name(service: str) -> str:
     return f"notesync:{service}"
-
-
-@dataclass(frozen=True)
-class BookInfo:
-    id: int
-    path: str
-    title: str
-    authors: str
-    identifier: str
-
-
-@dataclass
-class _Result:
-    annotations: list[Annotation]
-    changed_local: bool
-    remote_id: str = ""
-    updated_at: str = ""
-    base: str = ""
-    unlink: bool = False
-    keep_link: bool = False  # leave the link as it is
 
 
 class NoteSyncController(QObject):
@@ -119,7 +97,7 @@ class NoteSyncController(QObject):
     server = Property(str, _get_server, notify=changed)
     connected = Property(bool, _get_connected, notify=changed)
     auto = Property(bool, _get_auto, notify=changed)
-    tag = Property(str, _get_tag, notify=changed)
+    tag: str = Property(str, _get_tag, notify=changed)  # type: ignore
     busy = Property(bool, lambda self: self._busy, notify=changed)
     status = Property(str, lambda self: self._status, notify=changed)
     statusIsError = Property(bool, lambda self: self._error, notify=changed)
@@ -226,71 +204,16 @@ class NoteSyncController(QObject):
         self._running.add(book.id)
         self.bookStatus.emit(book.id, "busy", "")
 
-        def run() -> _Result:
-            key = BookKey(kosync.partial_md5(book.path), book.identifier)
-            local = [a for a in snapshot if not a.deleted]
-            deleted = {a.uid for a in snapshot if a.deleted}
+        def run() -> SyncResult:
             with client:
-                remote = client.get(link.remote_id) if link else None
-                gone = link is not None and (remote is None or remote.trashed)
-                if remote is not None and remote.trashed:
-                    remote = None
-                if remote is None:
-                    # Not synced yet, or another device made a fresh one since.
-                    remote = client.find(key)
-                    gone = gone and remote is None
-                base = (
-                    parse(link.base).annotations
-                    if link and remote and remote.id == link.remote_id
-                    else []
-                )
-                if gone and link is not None:
-                    base = parse(link.base).annotations
-                    theirs = base  # gone there: nothing changed there
-                else:
-                    theirs = parse(remote.content).annotations if remote else []
-                result = merge(local, deleted, theirs, base)
-                if remote is None and not result.annotations:
-                    # Nothing to keep anywhere: don't make an empty note.
-                    return _Result([], result.changed_local, unlink=True)
-                if gone and not result.changed_remote:
-                    # Deleted on the server and nothing new here: leave it deleted. The
-                    # link stays, or the next sync would take the book for a new one.
-                    return _Result(result.annotations, result.changed_local, keep_link=True)
-                content = render(book.title, book.authors, result.annotations, key, tag)
-                if remote is not None and remote.content.strip() == content.strip():
-                    note = remote
-                else:
-                    note = client.put(remote.id if remote else None, content, key)
-            return _Result(
-                result.annotations, result.changed_local, note.id, note.updated_at, content
-            )
+                return sync_note(client, book, snapshot, link, tag)
 
-        def done(result: _Result) -> None:
+        def done(result: SyncResult) -> None:
             self._finish(book, on_done)
-            # Annotations edited here while the sync ran keep those edits; the next sync
-            # takes them to the server.
-            before = {a.uid: a for a in snapshot}
-            now = {a.uid: a for a in self.store.list(book.id, deleted=True)}
-            meanwhile = {u for u in before.keys() | now.keys() if before.get(u) != now.get(u)}
-            final = [
-                a if a.created_at else a.with_(created_at=_now(), updated_at=_now())
-                for a in result.annotations
-                if a.uid not in meanwhile
-            ]
-            final += [now[u] for u in meanwhile if u in now]
-            if final != list(now.values()) or any(a.deleted for a in snapshot):
-                self.store.replace(book.id, final)
+            if store_result(self.store, book.id, service, snapshot, result):
+                self._again.add(book.id)
             if result.changed_local:
                 self.bookChanged.emit(book.id)
-            if meanwhile:
-                self._again.add(book.id)
-            if result.unlink:
-                self.store.clear_link(book.id)
-            elif not result.keep_link:
-                self.store.set_link(
-                    book.id, service, result.remote_id, result.updated_at, result.base
-                )
             self.bookStatus.emit(book.id, "ok", "")
             self._next(book, on_done)
             self._settle()
@@ -330,12 +253,6 @@ class NoteSyncController(QObject):
         if book.id in self._again:
             self._again.discard(book.id)
             self.sync(book, on_done)
-
-
-def _now() -> float:
-    import time
-
-    return time.time()
 
 
 def _message(exc: BaseException) -> str:

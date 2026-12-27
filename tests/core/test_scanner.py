@@ -7,7 +7,16 @@ import pytest
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.libraries import LibraryStore
-from avid.core.scanner import Scanner, dry_run, fingerprint, sort_title, walk
+from avid.core.scanner import (
+    DiskFile,
+    KnownFile,
+    Scanner,
+    compare,
+    dry_run,
+    fingerprint,
+    sort_title,
+    walk,
+)
 from tests.core import books
 
 
@@ -237,3 +246,61 @@ def test_failed_files_are_retried_after_a_scanner_upgrade(env):
     assert result.errors == 1  # retried, and still broken
     assert result.updated == 4  # every book was read again
     assert db.get_setting(f"scanner.version.{lib.id}") != "old"
+
+
+def test_one_scan_handles_every_kind_of_change(env):
+    db, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    scanner.scan(lib.id)
+    before = {r["rel_path"]: r["id"] for r in db.query("SELECT id, rel_path FROM books")}
+    (root / "broken.epub").unlink()
+    (root / "Comics" / "saga-01.cbz").unlink()
+    (root / "Fiction" / "solaris.fb2").rename(root / "moved.fb2")
+    (root / "Fiction" / "Literary" / "piranesi.epub").write_bytes(b"damaged")
+    os.utime(root / "Fiction" / "Science Fiction" / "lhod.epub", (1, 1))
+    books.make_epub(root / "new.epub", title="New", identifier="urn:uuid:new")
+
+    seen: list[tuple[int, int]] = []
+    result = scanner.scan(lib.id, progress=lambda done, total: seen.append((done, total)))
+    counts = (result.added, result.updated, result.moved, result.removed, result.unchanged)
+    assert counts == (1, 1, 1, 1, 0) and result.errors == 1
+    assert seen[0] == (0, 4) and seen[-1] == (4, 4)  # new, moved, touched and damaged
+    after = {r["rel_path"]: r["id"] for r in db.query("SELECT id, rel_path FROM books")}
+    lhod = "Fiction/Science Fiction/lhod.epub"
+    assert set(after) == {"moved.fb2", "new.epub", lhod}
+    assert after["moved.fb2"] == before["Fiction/solaris.fb2"] and after[lhod] == before[lhod]
+    assert [e[0] for e in store.scan_errors(lib.id)] == ["Fiction/Literary/piranesi.epub"]
+
+
+def test_a_cancelled_scan_keeps_books_whose_files_are_gone(env):
+    _, store, scanner, _, root = env
+    populate(root)
+    lib = store.add(root)
+    scanner.scan(lib.id)
+    (root / "Fiction" / "solaris.fb2").unlink()
+    books.make_epub(root / "new.epub", title="New", identifier="urn:uuid:new")
+    cancel = threading.Event()
+    cancel.set()
+    result = scanner.scan(lib.id, cancel=cancel)
+    assert result.cancelled and result.removed == 0
+    assert len(store.books(lib.id)) == 4
+
+
+def test_compare_sorts_files_by_what_to_do():
+    disk = {n: DiskFile(n, 10, 1.0) for n in ("same", "touched", "new", "bad", "bad but fixed")}
+    known = {
+        "same": KnownFile(1, "same", 10, 1.0, "f1"),
+        "touched": KnownFile(2, "touched", 10, 0.5, "f2"),
+        "gone": KnownFile(3, "gone", 10, 1.0, "f3"),
+    }
+    failed = {
+        "bad": DiskFile("bad", 10, 1.0),
+        "bad but fixed": DiskFile("bad but fixed", 9, 1.0),
+        "bad and gone": DiskFile("bad and gone", 10, 1.0),
+    }
+    plan = compare(disk, known, failed)
+    assert [f.rel_path for f in plan.new] == ["new", "bad but fixed"]
+    assert plan.changed == [disk["touched"]] and plan.changed_ids == {"touched": 2}
+    assert list(plan.gone) == ["gone"] and plan.stale_errors == ["bad and gone"]
+    assert plan.unchanged == 1

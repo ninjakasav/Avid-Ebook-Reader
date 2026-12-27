@@ -23,6 +23,17 @@ SORT_BY = ("title", "author", "series", "year_desc", "year_asc")
 
 
 @dataclass(frozen=True)
+class BookInfo:
+    """A book file as the note document names it."""
+
+    id: int
+    path: str
+    title: str
+    authors: str  # "Terry Pratchett, Neil Gaiman"
+    identifier: str
+
+
+@dataclass(frozen=True)
 class Library:
     id: int
     name: str
@@ -407,6 +418,22 @@ class LibraryStore:
             (limit,),
         )
         return [dict(row) for row in rows]
+
+    def book_info(self, book_id: int) -> BookInfo | None:
+        rows = self.db.query(
+            "SELECT title, authors, identifier FROM books WHERE id = ?", (book_id,)
+        )
+        path = self.book_path(book_id)
+        if not rows or path is None:
+            return None
+        r = rows[0]
+        return BookInfo(
+            id=book_id,
+            path=path,
+            title=r["title"] or os.path.basename(path),
+            authors=(r["authors"] or "").replace(" & ", ", "),
+            identifier=r["identifier"] or "",
+        )
 
     def book_path(self, book_id: int) -> str | None:
         rows = self.db.query(

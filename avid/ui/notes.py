@@ -16,8 +16,9 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from avid.core.annotations import COLORS, Annotation, AnnotationStore, new_uid
+from avid.core.libraries import BookInfo
 from avid.ui.models import DictListModel
-from avid.ui.notesync import BookInfo, NoteSyncController
+from avid.ui.notesync import NoteSyncController
 
 if TYPE_CHECKING:
     from avid.ui.reader import ReaderController
