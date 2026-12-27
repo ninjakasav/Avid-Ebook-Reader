@@ -36,10 +36,9 @@ def app(qapp, tmp_path):
 
 
 def settle(qtbot, catalogs):
-    qtbot.waitUntil(
-        lambda: not catalogs.page.get("loading") and not catalogs.page.get("loadingMore"),
-        timeout=5000,
-    )
+    """Wait for the page, and for the shelf, which loads after the page is shown."""
+    busy = ("loading", "loadingMore", "shelfLoading")
+    qtbot.waitUntil(lambda: not any(catalogs.page.get(k) for k in busy), timeout=5000)
 
 
 def probe_url(qtbot, catalogs, url, user="", password=""):

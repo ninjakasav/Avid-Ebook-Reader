@@ -18,6 +18,7 @@ from avid.core.opds.client import OpdsClient
 from avid.ui.controller import AppController
 from tests.core import books
 from tests.fixtures.feeds.servers import BY_NAME, PASSWORD, USERNAME
+from tests.ui.test_catalogs import settle as settle_page
 from tests.ui.test_downloads import Wire
 from tests.ui.test_qml import qml_messages  # noqa: F401  (fixture)
 
@@ -64,10 +65,7 @@ def ui(qtbot, qml_messages, tmp_path, wire):  # noqa: F811
 
 
 def settle(qtbot, catalogs, extra=400):
-    qtbot.waitUntil(
-        lambda: not catalogs.page.get("loading") and not catalogs.page.get("loadingMore"),
-        timeout=5000,
-    )
+    settle_page(qtbot, catalogs)
     qtbot.wait(extra)  # covers
 
 

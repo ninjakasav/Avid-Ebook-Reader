@@ -149,6 +149,7 @@ class CatalogController(QObject):
         self._test_token = 0
         self._loading = False
         self._loading_more = False
+        self._shelf_loading = False
         self._error = ""
         self._error_kind = ""
         self._shelf_title = ""
@@ -193,6 +194,7 @@ class CatalogController(QObject):
             "subtitle": "",
             "loading": self._loading,
             "loadingMore": self._loading_more,
+            "shelfLoading": self._shelf_loading,
             "error": self._error,
             "errorKind": self._error_kind,
             "kind": feed.kind if feed else "",
@@ -468,7 +470,7 @@ class CatalogController(QObject):
             return
         self._browse = None
         self._generation += 1
-        self._loading = self._loading_more = False
+        self._loading = self._loading_more = self._shelf_loading = False
         self._error = self._error_kind = ""
         self._nav.set_rows([])
         self._pubs.set_rows([])
@@ -685,7 +687,7 @@ class CatalogController(QObject):
     def _begin(self) -> int:
         self._generation += 1
         self._loading = True
-        self._loading_more = False
+        self._loading_more = self._shelf_loading = False
         self._error = self._error_kind = ""
         self.pageChanged.emit()
         return self._generation
@@ -760,6 +762,8 @@ class CatalogController(QObject):
     def _load_shelf(self, generation: int, client: OpdsClient, catalog_id: int, feed: Feed) -> None:
         """The NEWEST shelf loads after the page is shown, so a slow or large "newest"
         feed never holds up the catalog's sections."""
+        self._shelf_loading = True
+        self.pageChanged.emit()
 
         def fetch():
             title, href, pubs = self._find_shelf(client, feed)
@@ -774,6 +778,7 @@ class CatalogController(QObject):
         def done(result) -> None:
             if generation != self._generation:
                 return
+            self._shelf_loading = False
             self._shelf_title, self._shelf_href, rows = result
             self._shelf.set_rows(rows)
             self._want_covers(catalog_id, rows)
@@ -781,6 +786,9 @@ class CatalogController(QObject):
 
         def failed(exc: BaseException) -> None:
             log.info("shelf for %s failed: %s", loggable(feed.url), exc)
+            if generation == self._generation:
+                self._shelf_loading = False
+                self.pageChanged.emit()
 
         self.jobs.submit(fetch, done, failed)
 
