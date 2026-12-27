@@ -82,6 +82,48 @@ def test_an_epub_opens_turns_pages_and_remembers_the_place(qtbot, window):
     assert state.position.split("!")[0] == saved.split("!")[0]  # same section
 
 
+def test_a_jump_right_after_a_page_turn_is_kept(qtbot, window):
+    controller, _win = window(("Long", "".join(PARAGRAPH * 40 for _ in range(6))))
+    reader, _ = open_book(qtbot, controller, "Long")
+    start = reader.location.here
+    for wait in (0, 60, 120, 160):  # before, during and just after the turn itself
+        reader.next()
+        qtbot.wait(wait)
+        reader.goToFraction(1.0)
+        reader.goTo(start)  # the last of several jumps wins
+        qtbot.wait(500)
+        assert reader.page == 1, wait
+    # Turns and jumps happen in the order they were asked for.
+    reader.goToFraction(1.0)
+    reader.prev()
+    qtbot.waitUntil(lambda: 1 < reader.page < reader.pages - 1, timeout=5000)
+    # A book opened while a page is turning starts where it should.
+    reader.next()
+    reader.close()
+    reader, _ = open_book(qtbot, controller, "Long")
+    reader.goTo(start)
+    qtbot.waitUntil(lambda: reader.page == 1, timeout=5000)
+
+
+def test_turning_past_the_ends_of_a_book_does_not_stop_the_reader(qtbot, window):
+    controller, _win = window(("Long", "".join(PARAGRAPH * 40 for _ in range(6))))
+    reader, _ = open_book(qtbot, controller, "Long")
+    try:
+        for layout in ("scroll", "single", "two"):
+            reader.settings.setLayout(layout)
+            qtbot.wait(300)
+            for end, further in ((1.0, reader.next), (0.0, reader.prev)):
+                reader.goToFraction(end)
+                qtbot.wait(300)
+                for _ in range(2):
+                    further()
+                    qtbot.wait(250)
+                reader.goToFraction(0.5)
+                qtbot.waitUntil(lambda: 0.3 < reader.fraction < 0.8, timeout=3000)
+    finally:
+        reader.settings.setLayout("two")
+
+
 class _Recorder(BaseHTTPRequestHandler):
     hits: ClassVar[list[str]] = []
 
@@ -246,7 +288,6 @@ def test_every_popover_works_with_the_mouse(qtbot, window):
         qtbot.waitUntil(lambda: len(rows("bookmarkList")) == 1, timeout=3000)
         reader.next()
         qtbot.waitUntil(lambda: reader.page > 1, timeout=5000)
-        qtbot.wait(300)  # the page drops a jump sent while it is still turning
         click(rows("bookmarkList")[0], 30)
         qtbot.waitUntil(lambda: reader.page == 1, timeout=5000)
         qtbot.waitUntil(lambda: not bookmarks.property("visible"), timeout=3000)

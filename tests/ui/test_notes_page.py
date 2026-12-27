@@ -227,7 +227,6 @@ def test_going_to_a_note_flashes_its_place(qtbot, window):  # noqa: F811
     reader.next()
     qtbot.waitUntil(lambda: reader.page > page, timeout=5000)
 
-    qtbot.wait(300)  # the turn has finished: foliate ignores moves during one
     notes.goTo(mark)
     qtbot.waitUntil(lambda: reader.page == page, timeout=5000)
     seen = json.loads(run(qtbot, win, FLASHES_JS, lambda t: '"iterations":2' in t))

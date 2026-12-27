@@ -1,0 +1,8 @@
+{
+    "compilerOptions": {
+        "checkJs": true,
+        "strict": false,
+        "noImplicitAny": false,
+        "lib": ["dom", "dom.iterable", "dom.asynciterable", "esnext"]
+    }
+}
