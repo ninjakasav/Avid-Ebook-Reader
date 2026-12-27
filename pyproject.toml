@@ -1,6 +1,6 @@
 [project]
 name = "avid"
-version = "0.2.6"
+version = "0.2.7"
 description = "A desktop e-reader for local ebook libraries and OPDS catalogs"
 readme = "README.md"
 requires-python = ">=3.13"

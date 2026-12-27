@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.7 — 2026-12-27
+
+- Quitting while catalog covers are still loading no longer logs errors.
+- Otherwise internal changes only: clearer names in the code, more tests, and `PLAN.md`
+  describes the app as it is.
+
 ## 0.2.6 — 2026-12-27
 
 - Internal changes only: the library, catalog, sidebar and notes screens are built from
