@@ -20,13 +20,11 @@ Popover {
             width: parent.width
             height: 44
 
-            Text {
+            UiText {
                 x: Theme.space4
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Downloads")
                 font: Theme.fontUiBodyStrong
-                color: Theme.textPrimary
-                renderType: Text.NativeRendering
             }
 
             TextLink {
@@ -40,7 +38,7 @@ Popover {
             }
         }
 
-        Text {
+        UiText {
             x: Theme.space4
             width: parent.width - 2 * Theme.space4
             height: 56
@@ -50,7 +48,6 @@ Popover {
             text: qsTr("Nothing downloading. Books you download from a catalog show here.")
             font: Theme.fontUiSmall
             color: Theme.textMuted
-            renderType: Text.NativeRendering
         }
 
         ListView {
@@ -93,18 +90,15 @@ Popover {
                     acceptedButtons: Qt.NoButton
                 }
 
-                Text {
+                UiText {
                     x: 20
                     y: 9
                     width: parent.width - x - 56
                     text: row.title
-                    font: Theme.fontUiBody
-                    color: Theme.textPrimary
                     elide: Text.ElideRight
-                    renderType: Text.NativeRendering
                 }
 
-                Text {
+                UiText {
                     x: 20
                     y: 29
                     width: parent.width - x - 56
@@ -112,7 +106,6 @@ Popover {
                     font: Theme.fontUiCaption
                     color: row.downloadState === "failed" ? Theme.statusError : Theme.textMuted
                     elide: Text.ElideMiddle
-                    renderType: Text.NativeRendering
                 }
 
                 ProgressLine {

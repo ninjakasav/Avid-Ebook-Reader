@@ -73,20 +73,17 @@ Item {
         }
     }
 
-    Text {
+    UiText {
         id: titleText
 
         y: 264
         width: parent.width
         text: root.title
-        font: Theme.fontUiBody
-        color: Theme.textPrimary
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         y: 284
         width: parent.width
         visible: root.formatsText.length > 0
@@ -95,7 +92,6 @@ Item {
         color: Theme.textMuted
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
     // The whole title, over the one-line title (same type, same centre line).
@@ -111,20 +107,17 @@ Item {
         border.width: 1
         border.color: Theme.borderStrong
 
-        Text {
+        UiText {
             id: fullTitle
 
             x: Theme.space2
             y: Theme.space1 + 1
             width: parent.width - 2 * Theme.space2
             text: root.title
-            font: Theme.fontUiBody
-            color: Theme.textPrimary
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             maximumLineCount: 5
             elide: Text.ElideRight
-            renderType: Text.NativeRendering
         }
     }
 

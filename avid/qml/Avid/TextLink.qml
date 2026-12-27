@@ -18,11 +18,10 @@ T.AbstractButton {
     Accessible.role: Accessible.Link
     Accessible.name: text
 
-    contentItem: Text {
+    contentItem: UiText {
         text: control.text
         font: control.font
         color: control.hovered || control.visualFocus ? control.hoverColor : control.color
-        renderType: Text.NativeRendering
     }
 
     // A larger hit area than the text, as the design's links have.

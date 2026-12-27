@@ -28,7 +28,7 @@ SidebarRow {
         onClicked: root.toggled()
     }
 
-    Text {
+    UiText {
         x: 26 + root.depth * 6
         y: 6
         width: 172 - 8 - x
@@ -36,10 +36,9 @@ SidebarRow {
         font: root.selected ? Theme.fontUiBodyStrong : Theme.fontUiBody
         color: root.depth === 0 || root.selected || root.hovered ? Theme.textPrimary : Theme.textSecondary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         x: 172
         y: 7
         width: 32
@@ -47,6 +46,5 @@ SidebarRow {
         text: root.count.toLocaleString(Qt.locale(), "f", 0)
         font: Theme.fontUiCaption
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 }

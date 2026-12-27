@@ -23,7 +23,7 @@ Dialog {
 
         ScrollBar.vertical: ScrollBar {}
 
-        delegate: Text {
+        delegate: UiText {
             required property string modelData
 
             width: list.width - 8
@@ -31,7 +31,6 @@ Dialog {
             font: Theme.fontUiSmall
             color: Theme.textSecondary
             elide: Text.ElideMiddle
-            renderType: Text.NativeRendering
         }
     }
 

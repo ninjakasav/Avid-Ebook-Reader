@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Templates as T
 
 // Design frame 14, "Notes sidebar": the open book's highlights and notes in book order
 // under their chapters, a filter and a search, a composer for a note on this page, and
@@ -145,151 +144,13 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
-        delegate: Column {
-            id: entry
-
-            required property int index
-            required property string uid
-            required property string kind
-            required property string quote
-            required property string body
-            required property string color
-            required property int page
-            required property bool placed
-            required property string section
-
-            readonly property bool editing: root.editingUid === uid
-            readonly property bool lit: card.containsMouse || actions.activeFocus
-
+        delegate: NoteEntry {
             width: list.width
-            spacing: Theme.space2
-
-            UiText {
-                visible: entry.section.length > 0
-                x: Theme.space2
-                topPadding: entry.index > 0 ? Theme.space3 : 0
-                width: parent.width - Theme.space4
-                elide: Text.ElideRight
-                text: entry.section.toUpperCase()
-                font: Theme.fontUiOverline
-                color: Theme.textMuted
-            }
-
-            Rectangle {
-                objectName: "noteEntry"
-                width: parent.width
-                height: content.height + 2 * Theme.space2
-                radius: Theme.radiusSmall
-                color: entry.lit && !entry.editing ? Theme.bgSurfaceHover : "transparent"
-
-                MouseArea {
-                    id: card
-
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    enabled: !entry.editing
-                    cursorShape: entry.placed ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: {
-                        root.notes.goTo(entry.uid)
-                        root.navigated()
-                    }
-                }
-
-                Rectangle {
-                    x: Theme.space2
-                    y: Theme.space2
-                    width: 3
-                    height: Math.min(content.height, entry.quote.length > 0 ? quoteText.height : content.height)
-                    radius: 1.5
-                    color: entry.kind === "highlight" ? root.notes.swatches[entry.color] : Theme.borderMarker
-                }
-
-                Column {
-                    id: content
-
-                    x: 20
-                    y: Theme.space2
-                    width: parent.width - x - Theme.space3
-                    spacing: Theme.space2
-
-                    UiText {
-                        id: quoteText
-
-                        visible: entry.quote.length > 0
-                        width: parent.width
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 8
-                        elide: Text.ElideRight
-                        text: entry.quote
-                        font: Theme.fontUiSmall
-                        lineHeight: 1.25
-                        color: Theme.textSecondary
-                    }
-
-                    UiText {
-                        objectName: "noteBody"
-                        visible: entry.body.length > 0 && !entry.editing
-                        width: parent.width
-                        wrapMode: Text.WordWrap
-                        textFormat: Text.MarkdownText
-                        text: entry.body
-                        linkColor: Theme.accent
-                    }
-
-                    NoteEditor {
-                        objectName: "noteEditor"
-                        visible: entry.editing
-                        width: parent.width
-                        text: entry.body
-                        placeholder: qsTr("Write a note…")
-                        active: entry.editing
-                        onSaved: (text) => {
-                            root.notes.setBody(entry.uid, text)
-                            root.editingUid = ""
-                        }
-                        onCancelled: root.editingUid = ""
-                    }
-
-                    Item {
-                        width: parent.width
-                        height: meta.height
-                        visible: !entry.editing
-
-                        UiText {
-                            id: meta
-
-                            text: (entry.page > 0 ? qsTr("p. %1").arg(entry.page) : qsTr("Not placed"))
-                                  + (entry.kind === "note" ? qsTr(" · Note") : "")
-                            font: Theme.fontUiCaption
-                            color: Theme.textMuted
-                        }
-
-                        Row {
-                            id: actions
-
-                            anchors.right: parent.right
-                            spacing: Theme.space3
-                            opacity: entry.lit || activeFocus ? 1 : 0
-
-                            TextLink {
-                                objectName: "editNote"
-                                text: entry.body.length > 0 ? qsTr("Edit") : qsTr("Note")
-                                color: Theme.accent
-                                hoverColor: Theme.textPrimary
-                                onClicked: root.edit(entry.uid)
-                            }
-
-                            TextLink {
-                                objectName: "deleteNote"
-                                text: qsTr("Delete")
-                                color: Theme.accent
-                                hoverColor: Theme.textPrimary
-                                onClicked: root.notes.remove(entry.uid)
-                            }
-                        }
-                    }
-                }
-            }
+            notes: root.notes
+            editing: root.editingUid === uid
+            onNavigated: root.navigated()
+            onEditRequested: root.edit(uid)
+            onEditFinished: root.editingUid = ""
         }
     }
 
@@ -358,109 +219,6 @@ Rectangle {
             hoverColor: Theme.textPrimary
             enabled: root.notes.syncState !== "busy"
             onClicked: root.notes.syncNow()
-        }
-    }
-
-    // A note being written: grows with its text, Ctrl+Return saves, Escape cancels.
-    component NoteEditor: Column {
-        id: editor
-
-        property alias text: area.text
-        property string placeholder: ""
-        property string hint: ""
-        property bool active: false
-
-        signal saved(string text)
-        signal cancelled
-
-        function clear() {
-            area.text = ""
-            area.focus = false
-        }
-
-        spacing: Theme.space2
-
-        onActiveChanged: if (active) {
-            area.forceActiveFocus()
-            area.cursorPosition = area.length
-        }
-
-        Rectangle {
-            width: parent.width
-            height: Math.max(64, area.implicitHeight + (editor.hint.length > 0 ? 22 : 0))
-            radius: Theme.radiusSmall
-            color: Theme.bgWindow
-            border.width: 1
-            border.color: area.activeFocus ? Theme.accent : Theme.borderStrong
-
-            T.TextArea {
-                id: area
-
-                width: parent.width
-                // The bare template doesn't size itself to its text.
-                implicitHeight: Math.max(contentHeight, font.pixelSize * 1.4) + topPadding + bottomPadding
-                padding: Theme.space3
-                wrapMode: TextEdit.Wrap
-                font: Theme.fontUiBody
-                color: Theme.textPrimary
-                selectionColor: Theme.accent
-                selectedTextColor: Theme.onAccent
-                selectByMouse: true
-                Accessible.name: editor.placeholder
-
-                Keys.onPressed: (event) => {
-                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                            && (event.modifiers & Qt.ControlModifier)) {
-                        if (area.text.trim().length > 0 || editor.active)
-                            editor.saved(area.text)
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_Escape) {
-                        editor.cancelled()
-                        event.accepted = true
-                    }
-                }
-            }
-
-            UiText {
-                x: Theme.space3
-                y: Theme.space3
-                width: parent.width - 2 * Theme.space3
-                visible: area.length === 0 && area.preeditText.length === 0
-                elide: Text.ElideRight
-                text: editor.placeholder
-                color: Theme.textMuted
-            }
-
-            UiText {
-                x: Theme.space3
-                y: parent.height - height - Theme.space2
-                visible: editor.hint.length > 0
-                text: editor.hint
-                font: Theme.fontUiCaption
-                color: Theme.textMuted
-            }
-        }
-
-        Row {
-            anchors.right: parent.right
-            spacing: Theme.space3
-            visible: editor.active || area.text.length > 0
-
-            TextLink {
-                objectName: "cancelNote"
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Cancel")
-                font: Theme.fontUiSmall
-                onClicked: editor.cancelled()
-            }
-
-            Button {
-                objectName: "saveNote"
-                kind: "primary"
-                size: "small"
-                text: editor.active ? qsTr("Save") : qsTr("Add note")
-                onClicked: editor.saved(area.text)
-            }
         }
     }
 }

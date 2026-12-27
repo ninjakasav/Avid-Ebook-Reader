@@ -44,15 +44,12 @@ Item {
         hoverEnabled: true
     }
 
-    Text {
+    UiText {
         y: 264
         width: parent.width
         text: root.title
-        font: Theme.fontUiBody
-        color: Theme.textPrimary
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
     Button {
@@ -81,14 +78,13 @@ Item {
             value: root.downloadFraction
         }
 
-        Text {
+        UiText {
             y: 12
             text: root.downloadFraction > 0
                   ? qsTr("Downloading · %1%").arg(Math.floor(root.downloadFraction * 100))
                   : qsTr("Downloading…")
             font: Theme.fontUiCaption
             color: Theme.textSecondary
-            renderType: Text.NativeRendering
         }
     }
 
@@ -112,12 +108,11 @@ Item {
                 color: Theme.statusError
             }
 
-            Text {
+            UiText {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.downloadState === "failed" ? qsTr("Download failed") : qsTr("Queued")
                 font: Theme.fontUiCaption
                 color: root.downloadState === "failed" ? Theme.textSecondary : Theme.textMuted
-                renderType: Text.NativeRendering
             }
         }
 
@@ -157,13 +152,12 @@ Item {
             color: root.action === "inLibrary" ? Theme.statusSuccess : Theme.textMuted
         }
 
-        Text {
+        UiText {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.action !== "purchase"
             text: root.action === "inLibrary" ? qsTr("In library") : qsTr("No supported format")
             font: Theme.fontUiCaption
             color: Theme.textSecondary
-            renderType: Text.NativeRendering
         }
 
         TextLink {

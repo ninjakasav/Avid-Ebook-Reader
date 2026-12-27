@@ -39,7 +39,7 @@ SidebarRow {
         color: root.offline ? Theme.accent : Theme.textSecondary
     }
 
-    Text {
+    UiText {
         x: 48
         y: 6
         width: 104
@@ -47,10 +47,9 @@ SidebarRow {
         font: root.selected ? Theme.fontUiBodyStrong : Theme.fontUiBody
         color: root.offline ? Theme.textMuted : Theme.textPrimary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         x: 156
         y: 7
         width: 80
@@ -58,7 +57,6 @@ SidebarRow {
         text: root.offline ? qsTr("Offline") : root.scanning ? qsTr("Scanning…") : root.count.toLocaleString(Qt.locale(), "f", 0)
         font: Theme.fontUiCaption
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 
     Rectangle {

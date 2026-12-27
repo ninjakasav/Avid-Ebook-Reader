@@ -9,13 +9,11 @@ Item {
     id: root
 
     readonly property var catalogs: Backend.app.catalogs
-    readonly property var downloads: Backend.app.downloads
     readonly property var page: catalogs.page
     readonly property bool loading: page.loading ?? false
     readonly property string errorKind: page.errorKind ?? ""
     readonly property bool authError: errorKind === "auth"
     readonly property int depth: page.depth ?? 0
-    readonly property var facetGroups: page.facetGroups ?? []
     readonly property int bookColumns: Math.max(1, Math.floor((width - 2 * margin + columnGap) / (cardWidth + columnGap)))
     property bool bannerDismissed: false
 
@@ -26,18 +24,6 @@ Item {
     readonly property int contentWidth: width - 2 * margin
 
     signal signInRequested(int catalogId)
-
-    function download(pubId: string) {
-        const problem = catalogs.download(pubId)
-        if (problem.length > 0)
-            downloadError.body = problem
-    }
-
-    function downloadAgain(pubId: string) {
-        const problem = catalogs.downloadAgain(pubId)
-        if (problem.length > 0)
-            downloadError.body = problem
-    }
 
     onErrorKindChanged: bannerDismissed = false
 
@@ -70,29 +56,26 @@ Item {
                     onClicked: root.catalogs.goBack(crumb.index)
                 }
 
-                Text {
+                UiText {
                     text: "›"
                     font: Theme.fontUiSmall
                     color: Theme.textMuted
-                    renderType: Text.NativeRendering
                 }
             }
         }
     }
 
-    Text {
+    UiText {
         objectName: "catalogTitle"
         x: root.margin
         y: 36
         width: Math.max(0, tools.x - x - Theme.space4)
         text: root.page.title ?? ""
         font: Theme.fontUiDisplay
-        color: Theme.textPrimary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         objectName: "catalogMeta"
         x: root.margin
         y: 70
@@ -102,80 +85,19 @@ Item {
         font: Theme.fontUiSmall
         color: Theme.textSecondary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Row {
+    CatalogTools {
         id: tools
 
         x: root.width - root.margin - width
         y: 36
-        spacing: Theme.space2
-
-        Repeater {
-            model: root.facetGroups
-
-            Select {
-                id: facetSelect
-
-                required property var modelData
-
-                width: 180
-                label: facetSelect.modelData.group
-                model: facetSelect.modelData.options
-                textRole: "text"
-                valueRole: "value"
-                currentIndex: count > 0 ? Math.max(0, indexOfValue(facetSelect.modelData.current)) : -1
-                onActivated: root.catalogs.openFacet(currentValue)
-            }
-        }
-
-        // Where downloaded books go (frame 12); remembered between catalogs.
-        Select {
-            objectName: "saveToSelect"
-            width: 200
-            visible: root.page.kind === "acquisition" || root.catalogs.shelf.count > 0
-            label: qsTr("Save to")
-            model: root.downloads.libraryChoices
-            textRole: "text"
-            valueRole: "value"
-            currentIndex: count > 0 ? Math.max(0, indexOfValue(root.downloads.libraryId)) : -1
-            onActivated: root.downloads.setLibrary(currentValue)
-        }
-
-        SearchField {
-            id: searchField
-
-            objectName: "catalogSearch"
-            width: root.facetGroups.length > 0 ? 240 : 320
-            visible: root.page.canSearch ?? false
-            placeholderText: qsTr("Search %1").arg(root.page.catalogName ?? "")
-            onSearched: (query) => {
-                if (query.length > 0)
-                    root.catalogs.search(query)
-                else if ((root.page.query ?? "").length > 0)
-                    root.catalogs.clearSearch()
-            }
-
-            Connections {
-                target: root.catalogs
-
-                function onPageChanged() {
-                    const query = root.catalogs.page.query ?? ""
-                    if (query !== searchField.text && !searchField.activeFocus)
-                        searchField.text = query
-                }
-            }
-        }
     }
 
     Shortcut {
         sequences: [StandardKey.Find]
-        enabled: searchField.visible
-        onActivated: {
-            searchField.forceActiveFocus()
-            searchField.selectAll()
-        }
+        enabled: tools.canSearch
+        onActivated: tools.focusSearch()
     }
 
     Shortcut {
@@ -235,27 +157,23 @@ Item {
         }
     }
 
-    Text {
+    UiText {
         objectName: "catalogLoading"
         anchors.horizontalCenter: parent.horizontalCenter
         y: 220
         visible: root.loading
         text: qsTr("Loading…")
-        font: Theme.fontUiBody
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         x: root.margin
         y: 140
         visible: !root.loading && root.errorKind.length === 0 && root.page.kind === "acquisition"
                  && root.catalogs.publications.count === 0
         text: (root.page.query ?? "").length > 0 ? qsTr("No books match “%1”.").arg(root.page.query)
                                                  : qsTr("This list is empty.")
-        font: Theme.fontUiBody
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 
     // -- content --------------------------------------------------------------------------
@@ -287,13 +205,7 @@ Item {
                 root.catalogs.loadMore()
         }
 
-        ScrollBar.vertical: ScrollBar {
-            parent: root
-            x: root.width - 16
-            y: grid.y
-            height: grid.height - 32
-            visible: grid.visible && size < 1
-        }
+        ScrollBar.vertical: PageScrollBar { view: grid }
 
         header: Column {
             width: root.contentWidth
@@ -317,12 +229,11 @@ Item {
                 height: shelf.visible ? 48 : 0
                 visible: shelf.visible
 
-                Text {
+                UiText {
                     y: 36
                     text: root.page.shelfTitle ?? ""
                     font: Theme.fontUiOverline
                     color: Theme.textLabel
-                    renderType: Text.NativeRendering
                 }
 
                 TextLink {
@@ -346,25 +257,11 @@ Item {
                 Repeater {
                     model: root.catalogs.shelf
 
-                    CatalogBookCard {
+                    CatalogEntry {
                         required property int index
-                        required property string pageUrl
-                        required title
-                        required authors
-                        required coverSource
-                        required paletteIndex
-                        required action
-                        required formatText
-                        required downloadState
-                        required downloadFraction
-                        required property string pubId
 
                         visible: index < root.bookColumns
-                        onPurchaseClicked: root.catalogs.openExternal(pageUrl)
-                        onDownloadClicked: root.download(pubId)
-                        onCancelClicked: root.downloads.cancelEntry(root.catalogs.currentCatalogId, pubId)
-                        onRetryClicked: root.downloads.retryEntry(root.catalogs.currentCatalogId, pubId)
-            onDownloadAgainClicked: root.downloadAgain(pubId)
+                        onRefused: (problem) => downloadError.body = problem
                     }
                 }
             }
@@ -375,30 +272,15 @@ Item {
             }
         }
 
-        delegate: CatalogBookCard {
-            required property string pageUrl
-            required title
-            required authors
-            required coverSource
-            required paletteIndex
-            required action
-            required formatText
-            required downloadState
-            required downloadFraction
-            required property string pubId
-
-            onPurchaseClicked: root.catalogs.openExternal(pageUrl)
-            onDownloadClicked: root.download(pubId)
-            onCancelClicked: root.downloads.cancelEntry(root.catalogs.currentCatalogId, pubId)
-            onRetryClicked: root.downloads.retryEntry(root.catalogs.currentCatalogId, pubId)
-                        onDownloadAgainClicked: root.downloadAgain(pubId)
+        delegate: CatalogEntry {
+            onRefused: (problem) => downloadError.body = problem
         }
 
         footer: Item {
             width: root.contentWidth
             height: footerText.visible ? 64 : 24
 
-            Text {
+            UiText {
                 id: footerText
 
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -407,7 +289,6 @@ Item {
                 text: (root.page.loadingMore ?? false) ? qsTr("Loading more…") : (root.page.error ?? "")
                 font: Theme.fontUiSmall
                 color: (root.page.loadingMore ?? false) ? Theme.textMuted : Theme.statusError
-                renderType: Text.NativeRendering
             }
         }
     }

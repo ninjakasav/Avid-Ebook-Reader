@@ -10,17 +10,15 @@ Item {
 
     readonly property var iconNames: ["plus", "refresh", "panel-collapse", "panel-expand", "bookmark", "bookmark-filled", "library", "minimize", "maximize", "close", "search", "palette", "fonts", "chevron-left", "chevron-right", "chevron-down", "folder", "catalog", "warning", "download", "check", "lock", "settings", "notes"]
 
-    component SectionTitle: Text {
+    component SectionTitle: UiText {
         Layout.topMargin: Theme.space8
         font: Theme.fontUiOverline
         color: Theme.textLabel
-        renderType: Text.NativeRendering
     }
 
-    component Caption: Text {
+    component Caption: UiText {
         font: Theme.fontUiCaption
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 
     Flickable {
@@ -44,18 +42,15 @@ Item {
             width: flick.width - 2 * Theme.space10
             spacing: Theme.space3
 
-            Text {
+            UiText {
                 text: qsTr("Components")
                 font: Theme.fontUiDisplay
-                color: Theme.textPrimary
-                renderType: Text.NativeRendering
             }
 
-            Text {
+            UiText {
                 text: qsTr("Base controls from the design file, in every variant.")
                 font: Theme.fontUiSmall
                 color: Theme.textMuted
-                renderType: Text.NativeRendering
             }
 
             SectionTitle { text: qsTr("BUTTON") }
@@ -241,11 +236,9 @@ Item {
                         text: parent.modelData.name
                     }
 
-                    Text {
+                    UiText {
                         text: parent.modelData.name.startsWith("UI/Overline") ? "CONTINUE READING" : "The quick brown fox jumps over the lazy dog"
                         font: parent.modelData.font
-                        color: Theme.textPrimary
-                        renderType: Text.NativeRendering
                     }
                 }
             }
@@ -260,11 +253,10 @@ Item {
         title: "Add library"
         note: "A library is one folder. Avid indexes the books in it and in its subfolders. Files are never moved, renamed or changed."
 
-        Text {
+        UiText {
             text: "Folder"
             font: Theme.fontUiSmall
             color: Theme.textSecondary
-            renderType: Text.NativeRendering
         }
 
         RowLayout {

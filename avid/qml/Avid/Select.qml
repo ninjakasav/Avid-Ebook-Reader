@@ -29,23 +29,20 @@ T.ComboBox {
         spacing: Theme.space2
         rightPadding: 16 + Theme.space2
 
-        Text {
+        UiText {
             anchors.verticalCenter: parent.verticalCenter
             visible: control.label.length > 0
             text: control.label
             font: Theme.fontUiSmall
             color: Theme.textMuted
-            renderType: Text.NativeRendering
         }
 
-        Text {
+        UiText {
             anchors.verticalCenter: parent.verticalCenter
             width: control.availableWidth - x - parent.rightPadding
             text: control.displayText
             font: control.font
-            color: Theme.textPrimary
             elide: Text.ElideRight
-            renderType: Text.NativeRendering
         }
     }
 
@@ -68,13 +65,12 @@ T.ComboBox {
         rightPadding: Theme.space3
         highlighted: control.highlightedIndex === index
 
-        contentItem: Text {
+        contentItem: UiText {
             text: control.textRole ? option.modelData[control.textRole] : option.modelData
             font: control.currentIndex === option.index ? Theme.fontUiBodyStrong : Theme.fontUiBody
             color: control.currentIndex === option.index ? Theme.accent : Theme.textPrimary
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            renderType: Text.NativeRendering
         }
 
         background: Rectangle {

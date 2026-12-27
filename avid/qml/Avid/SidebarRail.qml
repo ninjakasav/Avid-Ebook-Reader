@@ -22,15 +22,13 @@ Rectangle {
         color: Theme.borderDefault
     }
 
-    Text {
+    UiText {
         x: 24
         y: 26
         width: 16
         horizontalAlignment: Text.AlignHCenter
         text: "A"
         font: Theme.fontUiWordmarkCompact
-        color: Theme.textPrimary
-        renderType: Text.NativeRendering
     }
 
     Column {

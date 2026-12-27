@@ -15,12 +15,10 @@ Item {
     implicitWidth: 268
     implicitHeight: 28
 
-    Text {
+    UiText {
         anchors.verticalCenter: parent.verticalCenter
         text: root.label
-        font: Theme.fontUiBody
         color: Theme.textSecondary
-        renderType: Text.NativeRendering
     }
 
     Row {
@@ -35,15 +33,12 @@ Item {
             onClicked: root.decreased()
         }
 
-        Text {
+        UiText {
             width: 56
             height: 28
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             text: root.valueText
-            font: Theme.fontUiBody
-            color: Theme.textPrimary
-            renderType: Text.NativeRendering
         }
 
         IconButton {

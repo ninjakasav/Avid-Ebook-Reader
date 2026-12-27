@@ -78,11 +78,10 @@ Dialog {
         Layout.topMargin: Theme.space1
         spacing: 0
 
-        Text {
+        UiText {
             text: qsTr("Feed URL")
             font: Theme.fontUiSmall
             color: Theme.textSecondary
-            renderType: Text.NativeRendering
         }
 
         TextField {
@@ -98,12 +97,11 @@ Dialog {
             onAccepted: dialog.test()
         }
 
-        Text {
+        UiText {
             Layout.topMargin: Theme.space4
             text: qsTr("Name")
             font: Theme.fontUiSmall
             color: Theme.textSecondary
-            renderType: Text.NativeRendering
         }
 
         TextField {
@@ -138,11 +136,10 @@ Dialog {
                 Layout.preferredWidth: 1
                 spacing: 5
 
-                Text {
+                UiText {
                     text: qsTr("Username")
                     font: Theme.fontUiSmall
                     color: Theme.textSecondary
-                    renderType: Text.NativeRendering
                 }
 
                 TextField {
@@ -159,11 +156,10 @@ Dialog {
                 Layout.preferredWidth: 1
                 spacing: 5
 
-                Text {
+                UiText {
                     text: qsTr("Password")
                     font: Theme.fontUiSmall
                     color: Theme.textSecondary
-                    renderType: Text.NativeRendering
                 }
 
                 TextField {
@@ -190,7 +186,7 @@ Dialog {
                 color: dialog.insecure ? Theme.accent : Theme.textSecondary
             }
 
-            Text {
+            UiText {
                 Layout.fillWidth: true
                 text: dialog.insecure
                       ? qsTr("This address isn't encrypted: the password would cross the internet readable. Use https:// if the server offers it.")
@@ -198,7 +194,6 @@ Dialog {
                 font: Theme.fontUiSmall
                 color: dialog.insecure ? Theme.accent : Theme.textSecondary
                 wrapMode: Text.Wrap
-                renderType: Text.NativeRendering
             }
         }
 
@@ -218,7 +213,7 @@ Dialog {
                 color: statusRow.good ? Theme.statusSuccess : Theme.statusError
             }
 
-            Text {
+            UiText {
                 objectName: "catalogTestResult"
                 Layout.fillWidth: true
                 text: {
@@ -238,7 +233,6 @@ Dialog {
                 font: Theme.fontUiSmall
                 color: dialog.testing ? Theme.textSecondary : statusRow.good ? Theme.statusSuccess : Theme.statusError
                 wrapMode: Text.Wrap
-                renderType: Text.NativeRendering
             }
         }
     }

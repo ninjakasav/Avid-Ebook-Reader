@@ -7,8 +7,9 @@ import os
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, Qt
 from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtTest import QTest
 
 from avid import app as avid_app
 from avid.core.covers import CoverCache
@@ -109,6 +110,9 @@ def test_catalog_navigation_and_grid(qtbot, ui):
     assert find(window, "catalogMeta").property("text").startswith("7 books")
     # The window is tall enough that the second page loads by itself.
     qtbot.waitUntil(lambda: grid.property("count") == 7, timeout=5000)
+
+    QTest.keyClick(window, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    assert find(window, "catalogSearch").property("activeFocus")
     assert messages == []
 
 
@@ -172,9 +176,8 @@ def test_add_catalog_dialog(qtbot, ui):
 
 def test_downloads_on_cards_in_the_popover_and_the_badge(qtbot, ui, wire, tmp_path):
     import httpx
-    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtCore import QPointF
     from PySide6.QtGui import QAction  # noqa: F401  (keeps QtGui loaded for QTest)
-    from PySide6.QtTest import QTest
 
     window, controller, messages = ui
     catalogs, downloads = controller.catalogs, controller.downloads
@@ -270,4 +273,50 @@ def test_browse_catalogs_from_an_empty_library(qtbot, ui, tmp_path):
     QMetaObject.invokeMethod(find(window, "browseCatalogs"), "click")
     dialog = find(window, "addCatalogDialog")
     qtbot.waitUntil(lambda: dialog.property("opened"), timeout=2000)
+    assert messages == []
+
+
+@pytest.mark.parametrize("place", ["catalogShelf", "catalogGrid"])
+def test_a_cards_actions_reach_the_controllers(qtbot, ui, monkeypatch, place):
+    """The shelf on a catalog's front page and the grid of books act the same."""
+    window, controller, messages = ui
+    catalogs, downloads = controller.catalogs, controller.downloads
+    catalog_id = catalogs.accounts.model.rows[0]["catalogId"]
+    catalogs.selectCatalog(catalog_id)
+    settle(qtbot, catalogs, 0)
+    if place == "catalogGrid":
+        catalogs.openFeed("https://standardebooks.org/feeds/opds/subjects/fiction", "Fiction")
+        settle(qtbot, catalogs, 0)
+
+    calls: list[tuple] = []
+    monkeypatch.setattr(catalogs, "download", lambda i: calls.append(("get", i)) or "No library.")
+    monkeypatch.setattr(catalogs, "downloadAgain", lambda i: calls.append(("again", i)) or "")
+    monkeypatch.setattr(catalogs, "openExternal", lambda url: calls.append(("open", url)))
+    monkeypatch.setattr(downloads, "cancelEntry", lambda c, i: calls.append(("cancel", c, i)))
+    monkeypatch.setattr(downloads, "retryEntry", lambda c, i: calls.append(("retry", c, i)))
+
+    stack = [find(window, place)]
+    cards = []
+    while stack:
+        item = stack.pop()
+        assert isinstance(item, QQuickItem)
+        if item.property("pubId") is not None and item.isVisible():
+            cards.append(item)
+        stack.extend(item.childItems())
+    card = min(cards, key=lambda c: (c.y(), c.x()))
+    row = (catalogs.shelf if place == "catalogShelf" else catalogs.publications).rows[0]
+    assert (card.property("title"), card.property("pubId")) == (row["title"], row["pubId"])
+
+    for name in ("download", "downloadAgain", "purchase", "cancel", "retry"):
+        assert card.metaObject().invokeMethod(card, f"{name}Clicked")
+    pub_id = row["pubId"]
+    assert calls == [
+        ("get", pub_id),
+        ("again", pub_id),
+        ("open", row["pageUrl"]),
+        ("cancel", catalog_id, pub_id),
+        ("retry", catalog_id, pub_id),
+    ]
+    # Why a download was refused shows in the banner.
+    assert find(window, "downloadError").property("body") == "No library."
     assert messages == []

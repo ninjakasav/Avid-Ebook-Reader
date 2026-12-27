@@ -82,11 +82,10 @@ Dialog {
         Layout.topMargin: Theme.space1
         spacing: 0
 
-        Text {
+        UiText {
             text: qsTr("Folder")
             font: Theme.fontUiSmall
             color: Theme.textSecondary
-            renderType: Text.NativeRendering
         }
 
         RowLayout {
@@ -112,12 +111,11 @@ Dialog {
             }
         }
 
-        Text {
+        UiText {
             Layout.topMargin: Theme.space4
             text: qsTr("Name")
             font: Theme.fontUiSmall
             color: Theme.textSecondary
-            renderType: Text.NativeRendering
         }
 
         TextField {
@@ -159,7 +157,7 @@ Dialog {
             }
         }
 
-        Text {
+        UiText {
             Layout.fillWidth: true
             Layout.topMargin: 6
             text: {
@@ -173,16 +171,14 @@ Dialog {
             font: Theme.fontUiSmall
             color: Theme.textMuted
             wrapMode: Text.Wrap
-            renderType: Text.NativeRendering
         }
 
-        Text {
+        UiText {
             Layout.fillWidth: true
             text: qsTr("A book in several formats shows once and opens in the format chosen here.")
             font: Theme.fontUiSmall
             color: Theme.textMuted
             wrapMode: Text.Wrap
-            renderType: Text.NativeRendering
         }
 
         OptionSwitch {
@@ -208,13 +204,12 @@ Dialog {
                 visible: !dialog.checking
             }
 
-            Text {
+            UiText {
                 Layout.fillWidth: true
                 text: dialog.addError || dialog.checkError || (dialog.checking ? qsTr("Counting books…") : dialog.summary)
                 font: Theme.fontUiSmall
                 color: dialog.checkError.length > 0 || dialog.addError.length > 0 ? Theme.statusError : Theme.textSecondary
                 elide: Text.ElideRight
-                renderType: Text.NativeRendering
             }
         }
     }

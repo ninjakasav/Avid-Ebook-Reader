@@ -71,3 +71,14 @@ ThemeSwatch 1.0 ThemeSwatch.qml
 SearchPopover 1.0 SearchPopover.qml
 TextPopover 1.0 TextPopover.qml
 ContentsPopover 1.0 ContentsPopover.qml
+PageScrollBar 1.0 PageScrollBar.qml
+BookMenu 1.0 BookMenu.qml
+LibraryOptions 1.0 LibraryOptions.qml
+GroupedBooks 1.0 GroupedBooks.qml
+EmptyLibrary 1.0 EmptyLibrary.qml
+CatalogEntry 1.0 CatalogEntry.qml
+CatalogTools 1.0 CatalogTools.qml
+SidebarLibrary 1.0 SidebarLibrary.qml
+SidebarFooter 1.0 SidebarFooter.qml
+NoteEditor 1.0 NoteEditor.qml
+NoteEntry 1.0 NoteEntry.qml

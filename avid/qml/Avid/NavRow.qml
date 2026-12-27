@@ -30,18 +30,16 @@ Item {
         color: Theme.borderDefault
     }
 
-    Text {
+    UiText {
         x: Theme.space4
         y: root.summary.length > 0 ? 9 : 19
         width: parent.width - 2 * Theme.space4 - 120
         text: root.title
         font: Theme.fontUiBodyStrong
-        color: Theme.textPrimary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         x: Theme.space4
         y: 29
         width: parent.width - 2 * Theme.space4 - 120
@@ -50,17 +48,15 @@ Item {
         font: Theme.fontUiSmall
         color: Theme.textSecondary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         anchors.right: parent.right
         anchors.rightMargin: 64
         anchors.verticalCenter: parent.verticalCenter
         text: root.countText
         font: Theme.fontUiCaption
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 
     Icon {

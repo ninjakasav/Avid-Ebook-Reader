@@ -15,13 +15,12 @@ Item {
     implicitWidth: 248
     implicitHeight: 28
 
-    Text {
+    UiText {
         x: Theme.space2
         y: 5   // the design's 28 px header puts the label near the top, level with the + button
         text: root.label
         font: Theme.fontUiOverline
         color: Theme.textLabel
-        renderType: Text.NativeRendering
     }
 
     IconButton {

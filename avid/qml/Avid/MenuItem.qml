@@ -16,7 +16,7 @@ T.MenuItem {
     contentItem: Item {
         implicitHeight: label.implicitHeight
 
-        Text {
+        UiText {
             id: label
 
             width: parent.width - (control.checkable ? 16 + Theme.space2 : 0)
@@ -26,7 +26,6 @@ T.MenuItem {
             color: !control.enabled ? Theme.textMuted : control.destructive ? Theme.statusError : control.checked ? Theme.accent : Theme.textPrimary
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            renderType: Text.NativeRendering
         }
 
         Icon {

@@ -42,23 +42,20 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 2
 
-            Text {
+            UiText {
                 Layout.fillWidth: true
                 text: root.title
                 font: Theme.fontUiBodyStrong
-                color: Theme.textPrimary
                 wrapMode: Text.Wrap
-                renderType: Text.NativeRendering
             }
 
-            Text {
+            UiText {
                 Layout.fillWidth: true
                 visible: root.body.length > 0
                 text: root.body
                 font: Theme.fontUiSmall
                 color: Theme.textSecondary
                 wrapMode: Text.Wrap
-                renderType: Text.NativeRendering
             }
         }
 

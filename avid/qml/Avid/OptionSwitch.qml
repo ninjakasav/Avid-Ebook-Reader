@@ -21,12 +21,9 @@ Item {
         onToggled: root.toggled()
     }
 
-    Text {
+    UiText {
         x: 40
         text: root.text
-        font: Theme.fontUiBody
-        color: Theme.textPrimary
-        renderType: Text.NativeRendering
 
         MouseArea {
             anchors.fill: parent
@@ -37,7 +34,7 @@ Item {
         }
     }
 
-    Text {
+    UiText {
         id: noteText
 
         x: 40
@@ -47,6 +44,5 @@ Item {
         font: Theme.fontUiSmall
         color: Theme.textMuted
         wrapMode: Text.Wrap
-        renderType: Text.NativeRendering
     }
 }

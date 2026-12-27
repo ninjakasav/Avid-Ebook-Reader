@@ -58,11 +58,10 @@ Dialog {
             Layout.preferredWidth: 1
             spacing: 5
 
-            Text {
+            UiText {
                 text: qsTr("Username")
                 font: Theme.fontUiSmall
                 color: Theme.textSecondary
-                renderType: Text.NativeRendering
             }
 
             TextField {
@@ -79,11 +78,10 @@ Dialog {
             Layout.preferredWidth: 1
             spacing: 5
 
-            Text {
+            UiText {
                 text: qsTr("Password")
                 font: Theme.fontUiSmall
                 color: Theme.textSecondary
-                renderType: Text.NativeRendering
             }
 
             TextField {
@@ -110,13 +108,12 @@ Dialog {
             color: Theme.statusError
         }
 
-        Text {
+        UiText {
             Layout.fillWidth: true
             text: dialog.busy ? qsTr("Signing in…") : dialog.error
             font: Theme.fontUiSmall
             color: dialog.busy ? Theme.textSecondary : Theme.statusError
             wrapMode: Text.Wrap
-            renderType: Text.NativeRendering
         }
     }
 

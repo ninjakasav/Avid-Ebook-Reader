@@ -39,12 +39,11 @@ T.Button {
             color: control.foreground
         }
 
-        Text {
+        UiText {
             anchors.verticalCenter: parent.verticalCenter
             text: control.text
             font: control.font
             color: control.foreground
-            renderType: Text.NativeRendering
         }
     }
 

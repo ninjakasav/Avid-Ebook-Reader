@@ -35,12 +35,10 @@ T.Switch {
         }
     }
 
-    contentItem: Text {
+    contentItem: UiText {
         leftPadding: control.text.length > 0 ? control.indicator.width + control.spacing : 0
         text: control.text
         font: control.font
-        color: Theme.textPrimary
         verticalAlignment: Text.AlignVCenter
-        renderType: Text.NativeRendering
     }
 }

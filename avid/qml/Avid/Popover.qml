@@ -90,14 +90,13 @@ T.Popup {
             border.color: Theme.borderStrong
         }
 
-        Text {
+        UiText {
             x: Theme.space4
             y: Theme.space4
             visible: control.title.length > 0
             text: control.title
             font: Theme.fontUiOverline
             color: Theme.textLabel
-            renderType: Text.NativeRendering
         }
     }
 }

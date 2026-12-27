@@ -35,7 +35,7 @@ T.TextField {
         name: control.iconName
     }
 
-    Text {
+    UiText {
         x: control.leftPadding
         width: control.width - control.leftPadding - control.rightPadding
         anchors.verticalCenter: parent.verticalCenter
@@ -44,7 +44,6 @@ T.TextField {
         font: control.font
         color: control.placeholderTextColor
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
     background: Rectangle {

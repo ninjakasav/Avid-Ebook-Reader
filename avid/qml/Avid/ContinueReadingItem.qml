@@ -62,18 +62,15 @@ SidebarRow {
         }
     }
 
-    Text {
+    UiText {
         x: 64
         y: 16
         width: 168
         text: root.title
-        font: Theme.fontUiBody
-        color: Theme.textPrimary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         x: 64
         y: 36
         width: 132
@@ -81,10 +78,9 @@ SidebarRow {
         font: Theme.fontUiCaption
         color: Theme.textSecondary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         x: 200
         y: 36
         width: 32
@@ -92,6 +88,5 @@ SidebarRow {
         text: Math.round(root.fraction * 100) + "%"
         font: Theme.fontUiCaption
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 }

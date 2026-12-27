@@ -34,12 +34,11 @@ Row {
             Accessible.name: modelData.text
             Accessible.checked: selected
 
-            Text {
+            UiText {
                 anchors.centerIn: parent
                 text: option.modelData.text
                 font: Theme.fontUiSmall
                 color: option.selected ? Theme.accent : Theme.textSecondary
-                renderType: Text.NativeRendering
             }
 
             MouseArea {

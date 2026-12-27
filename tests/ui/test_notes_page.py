@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPointF, Qt
 from PySide6.QtGui import QWindow
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -125,6 +125,44 @@ def test_typed_notes_show_in_the_theme_s_text_colour(qtbot, window):  # noqa: F8
         padding = area.property("topPadding") + area.property("bottomPadding")
         # Room for the text inside the padding: a template TextArea doesn't size itself.
         assert area.height() >= area.property("contentHeight") + padding
+
+
+def test_a_note_is_edited_and_deleted_in_the_sidebar(qtbot, window, monkeypatch):  # noqa: F811
+    controller, win = window(("Edited", BODY))
+    reader, _ = open_book(qtbot, controller, "Edited")
+    notes = reader.notesController
+    notes.setOpen(True)
+    uid = notes.addNote("First")
+    qtbot.wait(300)
+
+    def inside(item: QQuickItem, name: str) -> QQuickItem:
+        """A list's rows aren't found by findChild."""
+        stack = [item]
+        while stack:
+            item = stack.pop()
+            if item.objectName() == name:
+                return item
+            stack.extend(item.childItems())
+        raise AssertionError(name)
+
+    entry = inside(find(win, "notesList"), "noteEntry")
+    editor = inside(entry, "noteEditor")
+    assert not editor.property("visible")
+
+    assert QMetaObject.invokeMethod(inside(entry, "editNote"), "clicked")
+    qtbot.waitUntil(lambda: editor.property("visible"), timeout=2000)
+    QTest.keyClick(win, Qt.Key.Key_A)
+    QTest.keyClick(win, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    qtbot.waitUntil(lambda: not editor.property("visible"), timeout=2000)
+    assert [r["body"] for r in notes.model.rows] == ["Firsta"]
+
+    went = []
+    monkeypatch.setattr(notes, "goTo", went.append)
+    where = entry.mapToScene(QPointF(entry.width() / 2, 14)).toPoint()
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, where)
+    assert went == [uid]
+    assert QMetaObject.invokeMethod(inside(entry, "deleteNote"), "clicked")
+    assert notes.model.rows == []
 
 
 KEY_JS = """

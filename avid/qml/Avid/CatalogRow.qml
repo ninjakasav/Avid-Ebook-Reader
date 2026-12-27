@@ -23,15 +23,13 @@ SidebarRow {
         color: Theme.textSecondary
     }
 
-    Text {
+    UiText {
         x: 48
         y: 6
         width: 172
         text: root.name
         font: root.selected ? Theme.fontUiBodyStrong : Theme.fontUiBody
-        color: Theme.textPrimary
         elide: Text.ElideRight
-        renderType: Text.NativeRendering
     }
 
     Icon {

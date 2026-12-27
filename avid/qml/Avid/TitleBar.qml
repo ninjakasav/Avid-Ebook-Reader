@@ -38,15 +38,13 @@ Rectangle {
         color: Theme.borderDefault
     }
 
-    Text {
+    UiText {
         anchors.centerIn: parent
         width: Math.min(600, parent.width - 2 * controls.width - 2 * Theme.space6)
         text: root.title
         font: Theme.fontUiBodyStrong
-        color: Theme.textPrimary
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideMiddle
-        renderType: Text.NativeRendering
     }
 
     Row {

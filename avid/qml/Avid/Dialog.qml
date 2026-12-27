@@ -31,18 +31,16 @@ T.Dialog {
     header: ColumnLayout {
         spacing: Theme.space1
 
-        Text {
+        UiText {
             Layout.fillWidth: true
             Layout.topMargin: Theme.space6
             Layout.leftMargin: Theme.space6
             Layout.rightMargin: Theme.space6
             text: control.title
             font: Theme.fontUiHeading
-            color: Theme.textPrimary
-            renderType: Text.NativeRendering
         }
 
-        Text {
+        UiText {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.space6
             Layout.rightMargin: Theme.space6
@@ -53,7 +51,6 @@ T.Dialog {
             lineHeight: Math.round(Theme.fontUiNote.pixelSize * Theme.fontUiNoteLineHeight)
             color: Theme.textSecondary
             wrapMode: Text.Wrap
-            renderType: Text.NativeRendering
         }
     }
 
