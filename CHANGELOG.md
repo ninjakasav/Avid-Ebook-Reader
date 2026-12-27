@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4 — 2026-12-27
+
+- Signing in to a catalog says so when the system keyring refuses the password. Before, the
+  dialog stayed on "Signing in…", and the username was saved without its password.
+- Covers load after you leave a catalog page and quickly come back. Before, some stayed on
+  their generated cover.
+- A damaged "last library" or "Save to" setting no longer stops Avid from starting.
+
 ## 0.2.3 — 2026-12-27
 
 - A note changed in Blinko and edited in Avid while it was syncing keeps both texts. Before,

@@ -42,6 +42,15 @@
     <category>Viewer</category>
   </categories>
   <releases>
+    <release version="0.2.4" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Signing in to a catalog says so when the system keyring refuses the password.</li>
+          <li>Covers load after you leave a catalog page and quickly come back.</li>
+          <li>A damaged library setting no longer stops Avid from starting.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-12-27">
       <description>
         <ul>
