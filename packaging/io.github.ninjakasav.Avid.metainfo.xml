@@ -42,6 +42,15 @@
     <category>Viewer</category>
   </categories>
   <releases>
+    <release version="0.2.5" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Going past either end of a book in the scrolled layout no longer stops all navigation.</li>
+          <li>Going to a bookmark, note, chapter or search result right after turning a page always works.</li>
+          <li>The "opened" count above a library updates when you close a book.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.4" date="2026-12-27">
       <description>
         <ul>

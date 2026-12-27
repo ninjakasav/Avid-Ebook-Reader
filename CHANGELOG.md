@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5 — 2026-12-27
+
+- In the scrolled layout, going on at the end of a book, or back at the start, no longer
+  stops all navigation until you open the book again.
+- Going to a bookmark, note, chapter or search result right after turning a page always
+  works. Before, a jump made while the page was still turning was ignored.
+- The "opened" count above a library updates when you close a book.
+
 ## 0.2.4 — 2026-12-27
 
 - Signing in to a catalog says so when the system keyring refuses the password. Before, the
