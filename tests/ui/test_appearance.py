@@ -83,12 +83,12 @@ def test_the_window_follows_mode_and_accent(qtbot, ui):
     t = theme(engine)
     look = controller.appearance
     assert look.mode == "dark" and hex_of(t.property("bgWindow")) == "#1B1B1B"
-    assert controller.reader.themeName == "night"  # the paper follows the mode
+    assert controller.reader.settings.themeName == "night"  # the paper follows the mode
 
     look.setMode("light")
     assert hex_of(t.property("bgWindow")) == ap.LIGHT["bgWindow"]
     assert hex_of(window.property("color")) == ap.LIGHT["bgWindow"]
-    assert controller.reader.themeName == "paper"
+    assert controller.reader.settings.themeName == "paper"
     assert hex_of(t.property("onAccent")) == "#FFFFFF"
 
     look.setAccent("teal")
@@ -100,16 +100,16 @@ def test_the_window_follows_mode_and_accent(qtbot, ui):
 
     look.setMode("oled")
     assert hex_of(t.property("bgWindow")) == "#000000"
-    assert controller.reader.themeName == "oled"
-    assert controller.reader.theme["window"] == "#000000"
+    assert controller.reader.settings.themeName == "oled"
+    assert controller.reader.settings.theme["window"] == "#000000"
 
     # A paper the user picked stays put, even the one the mode had chosen.
-    controller.reader.setTheme("oled")
+    controller.reader.settings.setTheme("oled")
     look.setMode("dark")
-    assert controller.reader.themeName == "oled"
-    controller.reader.setTheme("sepia")
+    assert controller.reader.settings.themeName == "oled"
+    controller.reader.settings.setTheme("sepia")
     look.setMode("light")
-    assert controller.reader.themeName == "sepia"
+    assert controller.reader.settings.themeName == "sepia"
     assert controller.db.get_setting("appearance.mode") == "light"
     assert controller.db.get_setting("appearance.accent") == "#123456"
 

@@ -87,7 +87,7 @@ def test_progress_is_pushed_while_reading_and_on_close(qtbot, app, server, monke
     assert first["progress"] == xp.format(1)
     assert first["percentage"] == 0.1
     assert first["device"] == "Desk" and first["device_id"] == sync.device_id
-    assert first["document"] == kosync.partial_md5(reader._book["path"])
+    assert first["document"] == kosync.partial_md5(reader.book.info.path)
 
     relocate(reader, 11, "epubcfi(/6/4!/4/4)", xpointer=xp.format(2))
     reader._save()  # within PUSH_INTERVAL: held back
@@ -129,14 +129,14 @@ def test_another_device_s_place_is_offered_on_opening(qtbot, app, server):
     reader.bridge.ready()
     relocate(reader, 5, "epubcfi(/6/2!/4/2)")
     reader.bridge.opened(json.dumps({"toc": [], "sections": []}))
-    qtbot.waitUntil(lambda: reader.hasRemote, timeout=5000)
-    assert (reader.remoteDevice, reader.remotePercent) == ("Kobo", 62)
+    qtbot.waitUntil(lambda: reader.remote.available, timeout=5000)
+    assert (reader.remote.device, reader.remote.percent) == ("Kobo", 62)
     asked = [args for name, args in log if name == "resolveXPointer"]
     assert asked and asked[-1]["xpointer"] == xp
     reader.bridge.resolved(json.dumps({"id": asked[-1]["id"], "cfi": "epubcfi(/6/6!/4/14)"}))
-    reader.goToRemote()
+    reader.remote.go()
     assert ("goTo", {"target": "epubcfi(/6/6!/4/14)"}) in log
-    assert not reader.hasRemote
+    assert not reader.remote.available
 
     # Its own pushes, and places within a page or so, aren't offered.
     reader.close()
@@ -146,4 +146,4 @@ def test_another_device_s_place_is_offered_on_opening(qtbot, app, server):
     relocate(reader, 62, "epubcfi(/6/6!/4/14)")
     reader.bridge.opened(json.dumps({"toc": [], "sections": []}))
     qtbot.wait(300)
-    assert not reader.hasRemote
+    assert not reader.remote.available

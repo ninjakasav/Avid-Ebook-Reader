@@ -55,3 +55,10 @@ SignInDialog 1.0 SignInDialog.qml
 SelectionMenu 1.0 SelectionMenu.qml
 NotesSidebar 1.0 NotesSidebar.qml
 ExportNotesDialog 1.0 ExportNotesDialog.qml
+UiText 1.0 UiText.qml
+BookmarksPopover 1.0 BookmarksPopover.qml
+AppearancePopover 1.0 AppearancePopover.qml
+ThemeSwatch 1.0 ThemeSwatch.qml
+SearchPopover 1.0 SearchPopover.qml
+TextPopover 1.0 TextPopover.qml
+ContentsPopover 1.0 ContentsPopover.qml

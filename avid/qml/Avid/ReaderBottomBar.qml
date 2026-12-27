@@ -29,7 +29,7 @@ Rectangle {
         color: Theme.borderDefault
     }
 
-    Text {
+    UiText {
         objectName: "readerPosition"
         x: Theme.space6
         y: 21
@@ -40,7 +40,6 @@ Rectangle {
             : ""
         font: Theme.fontUiCaption
         color: Theme.textSecondary
-        renderType: Text.NativeRendering
     }
 
     Item {
@@ -108,7 +107,7 @@ Rectangle {
         }
     }
 
-    Text {
+    UiText {
         id: chapterLabel
 
         objectName: "readerChapter"
@@ -121,7 +120,6 @@ Rectangle {
         text: root.reader.chapter
         font: Theme.fontUiCaption
         color: chapterMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
-        renderType: Text.NativeRendering
 
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("Contents, at %1").arg(root.reader.chapter)
@@ -139,14 +137,12 @@ Rectangle {
         }
     }
 
-    Text {
+    UiText {
         objectName: "readerPercent"
         anchors.right: parent.right
         anchors.rightMargin: Theme.space6
         y: 21
         text: root.reader.active ? qsTr("%1%").arg(Math.round(root.shownFraction * 100)) : ""
         font: Theme.fontUiCaption
-        color: Theme.textPrimary
-        renderType: Text.NativeRendering
     }
 }

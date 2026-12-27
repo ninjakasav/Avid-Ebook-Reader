@@ -10,18 +10,18 @@ when the book closes.
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any
+from dataclasses import asdict
+from typing import Any
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from avid.core.annotations import COLORS, Annotation, AnnotationStore, new_uid
-from avid.core.libraries import BookInfo
+from avid.core.db import Database
 from avid.ui.models import DictListModel
 from avid.ui.notesync import NoteSyncController
-
-if TYPE_CHECKING:
-    from avid.ui.reader import ReaderController
+from avid.ui.reader.book import CurrentBook
+from avid.ui.reader.page import ReaderPage, Spot
 
 SYNC_DELAY_MS = 4000
 FILTERS = ("all", "highlight", "note")
@@ -66,17 +66,26 @@ class NotesController(QObject):
     syncChanged = Signal()
     editRequested = Signal(str)  # open this entry's editor in the sidebar
 
-    def __init__(self, reader: ReaderController) -> None:
-        super().__init__(reader)
+    def __init__(
+        self,
+        db: Database,
+        reader: CurrentBook,
+        web: ReaderPage,
+        sync: NoteSyncController | None,
+        parent: QObject,
+    ) -> None:
+        super().__init__(parent)
+        self.db = db
         self.reader = reader
-        self.store = AnnotationStore(reader.db)
-        self.sync: NoteSyncController | None = None  # set by AppController
+        self.web = web
+        self.store = AnnotationStore(db)
+        self.sync = sync
         self._model = AnnotationModel(self)
         self._all: list[Annotation] = []
         self._filter = "all"
         self._query = ""
-        self._open = reader.db.get_setting("reader.notes.open") == "true"
-        color = reader.db.get_setting("reader.notes.color")
+        self._open = db.get_setting("reader.notes.open") == "true"
+        color = db.get_setting("reader.notes.color")
         self._color = color if color in COLORS else COLORS[0]  # the last one used
         self._menu: dict[str, Any] = {}
         self._sync_state = ""
@@ -84,6 +93,12 @@ class NotesController(QObject):
         self._synced_at = 0.0
         self._sync_timer = QTimer(self, singleShot=True, interval=SYNC_DELAY_MS)
         self._sync_timer.timeout.connect(self.syncNow)
+        web.selected.connect(self._selected)
+        web.annotationClicked.connect(self._clicked)
+        if sync is not None:
+            sync.bookStatus.connect(self._status)
+            sync.bookChanged.connect(self._book_changed)
+            sync.changed.connect(self.syncChanged)
 
     # -- properties ------------------------------------------------------------------------
 
@@ -126,10 +141,10 @@ class NotesController(QObject):
 
     def load(self) -> None:
         """Read the open book's annotations (a book opened or a sync changed them)."""
-        book_id = self.reader.bookId
-        self._all = self.store.list(book_id) if book_id else []
+        book = self.reader.book
+        self._all = self.store.list(book.id) if book else []
         self._refresh()
-        self._send()
+        self.send()
 
     def clear(self) -> None:
         self._sync_timer.stop()
@@ -171,18 +186,17 @@ class NotesController(QObject):
         self._model.set_rows(rows)
         self.changed.emit()
 
-    def _send(self) -> None:
-        if not self.reader._page_is_ready:
+    def send(self) -> None:
+        """Draw the highlights in the page."""
+        if not self.web.ready:
             return  # the page gets them right after the book
         items = [
             {"cfi": a.cfi, "color": a.color} for a in self._all if a.kind == "highlight" and a.cfi
         ]
-        self.reader.bridge.send("annotations", {"items": items})
+        self.web.send("annotations", {"items": items})
 
     def _edited(self) -> None:
-        self._all = self.store.list(self.reader.bookId)
-        self._refresh()
-        self._send()
+        self.load()
         if self.sync is not None and self.sync.active:
             self._sync_timer.start()
 
@@ -206,7 +220,7 @@ class NotesController(QObject):
     def setOpen(self, on: bool) -> None:
         if on != self._open:
             self._open = on
-            self.reader.db.set_setting("reader.notes.open", "true" if on else "false")
+            self.db.set_setting("reader.notes.open", "true" if on else "false")
             self.changed.emit()
             if on:
                 self.syncNow()
@@ -217,42 +231,20 @@ class NotesController(QObject):
 
     # -- from the page ---------------------------------------------------------------------
 
-    def _selected(self, data: dict[str, Any]) -> None:
-        if not data.get("cfi"):
-            if self._menu:
-                self._menu = {}
-                self.menuChanged.emit()
-            return
-        self._menu = {
-            "kind": "selection",
-            "cfi": str(data["cfi"]),
-            "xpointer": str(data.get("xpointer") or ""),
-            "text": str(data.get("text") or ""),
-            "x": float(data.get("x") or 0),
-            "y": float(data.get("y") or 0),
-            "width": float(data.get("width") or 0),
-            "height": float(data.get("height") or 0),
-            "uid": "",
-            "color": "",
-        }
-        self.menuChanged.emit()
+    def _selected(self, spot: Spot) -> None:
+        if spot.cfi:
+            self._show_menu("selection", spot, spot.text)
+        elif self._menu:
+            self._menu = {}
+            self.menuChanged.emit()
 
-    def _clicked(self, data: dict[str, Any]) -> None:
-        cfi = str(data.get("cfi") or "")
-        found = next((a for a in self._all if a.cfi == cfi), None)
-        if found is None:
-            return
-        self._menu = {
-            "kind": "highlight",
-            "cfi": cfi,
-            "text": found.quote,
-            "x": float(data.get("x") or 0),
-            "y": float(data.get("y") or 0),
-            "width": float(data.get("width") or 0),
-            "height": float(data.get("height") or 0),
-            "uid": found.uid,
-            "color": found.color,
-        }
+    def _clicked(self, spot: Spot) -> None:
+        found = next((a for a in self._all if a.cfi == spot.cfi), None)
+        if found is not None:
+            self._show_menu("highlight", spot, found.quote, found.uid, found.color)
+
+    def _show_menu(self, kind: str, spot: Spot, text: str, uid: str = "", color: str = "") -> None:
+        self._menu = {**asdict(spot), "kind": kind, "text": text, "uid": uid, "color": color}
         self.menuChanged.emit()
 
     @Slot()
@@ -260,16 +252,19 @@ class NotesController(QObject):
         if self._menu:
             self._menu = {}
             self.menuChanged.emit()
-            self.reader.bridge.send("clearSelection")
+            self.web.send("clearSelection")
 
     # -- changes ---------------------------------------------------------------------------
 
-    def _here(self) -> dict[str, Any]:
-        return {
-            "chapter": self.reader.chapter,
-            "page": self.reader.page,
-            "fraction": self.reader.fraction,
-        }
+    def _add(self, **fields: Any) -> str:
+        """Save a new annotation on the page being read. Returns its uid."""
+        book, at = self.reader.book, self.reader.location
+        if book is None:
+            return ""
+        place = {"chapter": at.chapter, "page": at.page, "fraction": at.fraction}
+        annotation = Annotation(uid=new_uid(), **place, **fields)
+        self.store.add(book.id, annotation)
+        return annotation.uid
 
     @Slot(str, result=str)
     def highlight(self, color: str) -> str:
@@ -283,18 +278,12 @@ class NotesController(QObject):
             self.store.update(menu["uid"], color=color)
             uid = menu["uid"]
         else:
-            uid = new_uid()
-            self.store.add(
-                self.reader.bookId,
-                Annotation(
-                    uid=uid,
-                    kind="highlight",
-                    cfi=menu["cfi"],
-                    quote=menu["text"],
-                    color=color,
-                    xpointer=menu.get("xpointer", ""),
-                    **self._here(),
-                ),
+            uid = self._add(
+                kind="highlight",
+                cfi=menu["cfi"],
+                quote=menu["text"],
+                color=color,
+                xpointer=menu["xpointer"],
             )
         self.dismissMenu()
         self._edited()
@@ -303,9 +292,9 @@ class NotesController(QObject):
     def _use_color(self, color: str) -> None:
         if color != self._color:
             self._color = color
-            self.reader.db.set_setting("reader.notes.color", color)
+            self.db.set_setting("reader.notes.color", color)
 
-    def _key(self, name: str) -> None:
+    def key(self, name: str) -> None:
         """H or N in the page while the selection menu is open."""
         kind = self._menu.get("kind")
         if name == "h" and kind == "selection":
@@ -343,14 +332,13 @@ class NotesController(QObject):
     def addNote(self, body: str) -> str:
         """A note on the page being read."""
         body = body.strip()
-        if not body or not self.reader.bookId:
+        if not body:
             return ""
-        cfi = self.reader.here()
-        annotation = Annotation(uid=new_uid(), kind="note", cfi=cfi, body=body, **self._here())
-        annotation.xpointer = self.reader.here_xpointer()
-        self.store.add(self.reader.bookId, annotation)
-        self._edited()
-        return annotation.uid
+        at = self.reader.location
+        uid = self._add(kind="note", cfi=at.here, body=body, xpointer=at.xpointer)
+        if uid:
+            self._edited()
+        return uid
 
     @Slot(str, str)
     def setBody(self, uid: str, body: str) -> None:
@@ -378,21 +366,16 @@ class NotesController(QObject):
     def goTo(self, uid: str) -> None:
         found = next((a for a in self._all if a.uid == uid), None)
         if found is not None and found.cfi:
-            self.reader.bridge.send("goTo", {"target": found.cfi, "flash": True})
+            self.web.send("goTo", {"target": found.cfi, "flash": True})
 
     # -- sync ------------------------------------------------------------------------------
-
-    def book_info(self) -> BookInfo | None:
-        book = self.reader.book_info()
-        return BookInfo(**book) if book else None
 
     @Slot()
     def syncNow(self) -> None:
         self._sync_timer.stop()
-        book = self.book_info()
-        if self.sync is None or book is None:
-            return
-        self.sync.sync(book)
+        book = self.reader.book
+        if self.sync is not None and book is not None and not book.error:
+            self.sync.sync(book.info)
 
     def flush(self) -> None:
         """The book is closing or Avid is quitting: send pending edits now."""
@@ -400,7 +383,7 @@ class NotesController(QObject):
             self.syncNow()
 
     def _status(self, book_id: int, state: str, message: str) -> None:
-        if book_id != self.reader.bookId:
+        if not self._is_open(book_id):
             return
         self._sync_state = state
         self._sync_message = message
@@ -409,11 +392,9 @@ class NotesController(QObject):
         self.syncChanged.emit()
 
     def _book_changed(self, book_id: int) -> None:
-        if book_id == self.reader.bookId:
+        if self._is_open(book_id):
             self.load()
 
-    def attach(self, sync: NoteSyncController) -> None:
-        self.sync = sync
-        sync.bookStatus.connect(self._status)
-        sync.bookChanged.connect(self._book_changed)
-        sync.changed.connect(self.syncChanged)
+    def _is_open(self, book_id: int) -> bool:
+        book = self.reader.book
+        return book is not None and book.id == book_id

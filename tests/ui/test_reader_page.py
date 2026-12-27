@@ -64,8 +64,8 @@ def test_an_epub_opens_turns_pages_and_remembers_the_place(qtbot, window):
     assert reader.page == 1 and reader.error == ""
     reader.next()
     qtbot.waitUntil(lambda: reader.page > 1, timeout=10_000)
-    reader.setLayout("scroll")
-    reader.setLayout("single")
+    reader.settings.setLayout("scroll")
+    reader.settings.setLayout("single")
     reader.close()
     state = reader.reading.state(book_id)
     assert state is not None and state.position and state.position.startswith("epubcfi(")
@@ -170,9 +170,8 @@ def test_the_contents_open_above_the_bottom_bar_the_first_time(qtbot, window):
     controller, win = window(("Long", PARAGRAPH * 20))
     reader, _ = open_book(qtbot, controller, "Long")
     # A book with a long table of contents, on a page in its first chapter.
-    reader._web_opened(
-        {"toc": [{"label": f"Chapter {i}", "href": f"c{i}.xhtml"} for i in range(30)]}
-    )
+    toc = [{"label": f"Chapter {i}", "href": f"c{i}.xhtml"} for i in range(30)]
+    reader.bridge.opened(json.dumps({"toc": toc}))
     reader.bridge.relocated(
         '{"cfi": "epubcfi(/6/2!/4/2/1:0)", "page": 1, "pages": 9, "chapter": "Chapter 0",'
         ' "chapterHref": "c0.xhtml"}'
@@ -190,6 +189,113 @@ def test_the_contents_open_above_the_bottom_bar_the_first_time(qtbot, window):
     assert popover.property("height") > 200  # the rows are laid out
     assert top >= 0 and bottom <= win.height()
     assert bottom <= label.mapToScene(QPointF(0, 0)).y()  # above the bar, not over it
+
+
+def test_every_popover_works_with_the_mouse(qtbot, window):
+    problems: list[str] = []
+    previous = qInstallMessageHandler(
+        lambda kind, context, text: problems.append(text) if ".qml:" in text else None
+    )
+
+    def click(item: QQuickItem, x: float | None = None) -> None:
+        at = QPointF(item.width() / 2 if x is None else x, min(item.height() / 2, 20))
+        point = item.mapToScene(at).toPoint()
+        QTest.mouseMove(win, point)
+        QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+
+    def item(name: str) -> QQuickItem:
+        found = win.findChild(QQuickItem, name)
+        assert found is not None, name
+        return found
+
+    def rows(view: str) -> list[QQuickItem]:
+        """A list's rows from the top, without the view's own highlight item."""
+        items = item(view).property("contentItem").childItems()
+        return sorted(
+            (i for i in items if "_QML_" in i.metaObject().className()), key=lambda i: i.y()
+        )
+
+    def swatch(name: str) -> QQuickItem | None:  # delegates are visual children only
+        waiting = [popover("appearancePopover").property("contentItem")]
+        while waiting:
+            i = waiting.pop()
+            if i.objectName() == name:
+                return i
+            waiting += i.childItems()
+        return None
+
+    def popover(name: str) -> QObject:
+        found = win.findChild(QObject, name)
+        assert found is not None, name
+        return found
+
+    def show(button: str, name: str) -> QObject:
+        qtbot.wait(350)  # a click this soon after one closed counts as closing it
+        click(item(button))
+        found = popover(name)
+        qtbot.waitUntil(lambda: found.property("opened"), timeout=3000)
+        qtbot.wait(200)  # its contents are laid out a frame later
+        return found
+
+    try:
+        controller, win = window(("Long", "".join(PARAGRAPH * 40 for _ in range(6))))
+        reader, _ = open_book(qtbot, controller, "Long")
+
+        bookmarks = show("readerBookmarks", "bookmarksPopover")
+        click(item("toggleBookmark"))
+        qtbot.waitUntil(lambda: len(rows("bookmarkList")) == 1, timeout=3000)
+        reader.next()
+        qtbot.waitUntil(lambda: reader.page > 1, timeout=5000)
+        qtbot.wait(300)  # the page drops a jump sent while it is still turning
+        click(rows("bookmarkList")[0], 30)
+        qtbot.waitUntil(lambda: reader.page == 1, timeout=5000)
+        qtbot.waitUntil(lambda: not bookmarks.property("visible"), timeout=3000)
+        assert reader.bookmarks.here
+
+        appearance = show("readerAppearance", "appearancePopover")
+        sepia = swatch("theme_sepia")
+        assert sepia is not None
+        click(sepia)
+        qtbot.waitUntil(lambda: reader.settings.themeName == "sepia", timeout=3000)
+        assert sepia.property("selected")
+        appearance.setProperty("visible", False)
+
+        fonts = show("readerFonts", "fontsPopover")
+        size, stepper = reader.settings.fontSize, item("fontSizeStepper")
+        click(stepper, stepper.width() - 10)
+        qtbot.waitUntil(lambda: reader.settings.fontSize > size, timeout=3000)
+        fonts.setProperty("visible", False)
+
+        search = show("readerSearch", "searchPopover")
+        qtbot.waitUntil(lambda: item("bookSearchField").hasActiveFocus(), timeout=3000)
+        for letter in "RIVER":
+            QTest.keyClick(win, Qt.Key(ord(letter)))
+        qtbot.waitUntil(
+            lambda: reader.search.done and reader.search.results.count > 9, timeout=9000
+        )
+        reader.goToFraction(1.0)
+        qtbot.waitUntil(lambda: reader.fraction > 0.5, timeout=5000)
+        click(rows("searchResults")[0])
+        qtbot.waitUntil(lambda: reader.page <= 2, timeout=5000)
+        search.setProperty("visible", False)
+
+        reader.bridge.opened(json.dumps({"toc": [{"label": "End", "href": "chapter1.xhtml"}]}))
+        reader.bridge.relocated(
+            '{"cfi": "epubcfi(/6/2!/4/2/1:0)", "page": 1, "pages": 9, "chapter": "End",'
+            ' "chapterHref": "chapter1.xhtml"}'
+        )
+        qtbot.waitUntil(lambda: item("readerChapter").width() > 0, timeout=3000)
+        contents = show("readerChapter", "tocPopover")
+        items = contents.property("contentItem").property("contentItem").childItems()
+        entry = next(i for i in items if "_QML_" in i.metaObject().className())
+        sent: list[str] = []
+        reader.bridge.command.connect(lambda name, args: sent.append(name + args))
+        click(entry, 40)
+        qtbot.waitUntil(lambda: not contents.property("visible"), timeout=3000)
+        assert 'goTo{"target": "chapter1.xhtml"}' in sent
+    finally:
+        qInstallMessageHandler(previous)
+    assert problems == []
 
 
 def make_long_epub(path: Path, sections: int = 6, paragraphs: int = 400) -> Path:
@@ -250,9 +356,9 @@ def test_changing_the_layout_while_a_section_loads_raises_no_page_error(qtbot, w
             for i in range(6):
                 reader.goTo(f"s{(i * 5 + round_) % 6}.xhtml")
                 if i % 2:
-                    reader.setLayout(("two", "single", "scroll")[(i + round_) % 3])
+                    reader.settings.setLayout(("two", "single", "scroll")[(i + round_) % 3])
                 for n in range(40):  # attribute changes and resizes all through the load
-                    reader.setColumnWidth(widths[(i + n + round_) % len(widths)])
+                    reader.settings.setColumnWidth(widths[(i + n + round_) % len(widths)])
                     win.resize(1440 - (n % 5) * 37, 944 - (n % 3) * 41)
                     qtbot.wait(4)
         qtbot.wait(1500)
@@ -275,7 +381,7 @@ def test_each_reading_font_loads_in_the_page(qtbot, window):
     }
     assert set(files) <= {f.name for f in FAMILIES}
     for family, file in files.items():
-        reader.setFontFamily(family)
+        reader.settings.setFontFamily(family)
         qtbot.waitUntil(
             lambda file=file: any(u.endswith(f"/fonts/{file}") for u in guard.allowed()),
             timeout=10_000,
@@ -286,7 +392,7 @@ def test_each_reading_font_loads_in_the_page(qtbot, window):
             Path(shots).mkdir(parents=True, exist_ok=True)
             win.grabWindow().save(str(Path(shots) / f"font-{file.split('.')[0]}.png"))
     assert reader.error == ""
-    reader.setFontFamily("book")
+    reader.settings.setFontFamily("book")
 
 
 MONO_BODY = (
@@ -320,8 +426,8 @@ def test_overriding_fonts_keeps_monospaced_text(qtbot, window):
     reader, _ = open_book(qtbot, controller, "Code")
     view = win.findChild(QObject, "readerWebView")
     assert view is not None
-    reader.setFontFamily("Literata")
-    reader.setOverrideFonts(True)
+    reader.settings.setFontFamily("Literata")
+    reader.settings.setOverrideFonts(True)
     try:
         qtbot.wait(500)
 
@@ -337,5 +443,5 @@ def test_overriding_fonts_keeps_monospaced_text(qtbot, window):
         for key in ("pre", "inpre", "code", "listing", "terminal", "inline"):
             assert "Literata" not in found[key], (key, found[key])
     finally:
-        reader.setOverrideFonts(False)
-        reader.setFontFamily("book")
+        reader.settings.setOverrideFonts(False)
+        reader.settings.setFontFamily("book")

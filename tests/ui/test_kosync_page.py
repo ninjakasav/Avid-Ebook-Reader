@@ -127,7 +127,7 @@ def test_xpointers_resolve_and_round_trip(qtbot, window):  # noqa: F811
 def test_the_reader_reports_and_follows_koreader_positions(qtbot, window):  # noqa: F811
     controller, win = window(extra=lambda root: make_sectioned_epub(root / "synced.epub"))
     reader, book_id = open_book(qtbot, controller, "Synced")
-    qtbot.waitUntil(lambda: reader._loc("xpointer", "").startswith("/body/DocFragment[1]"))
+    qtbot.waitUntil(lambda: reader.location.xpointer.startswith("/body/DocFragment[1]"))
 
     reader._remote_progress(
         book_id,
@@ -140,15 +140,15 @@ def test_the_reader_reports_and_follows_koreader_positions(qtbot, window):  # no
             timestamp=1,
         ),
     )
-    assert reader.hasRemote
-    assert (reader.remoteDevice, reader.remotePercent) == ("Kobo", 80)
-    qtbot.waitUntil(lambda: bool(reader._remote and reader._remote["target"]), timeout=10_000)
+    assert reader.remote.available
+    assert (reader.remote.device, reader.remote.percent) == ("Kobo", 80)
+    qtbot.waitUntil(lambda: bool(reader.remote._target), timeout=10_000)
     if os.environ.get("SHOTS"):
         qtbot.wait(300)
         win.grabWindow().save(str(Path(os.environ["SHOTS"]) / "reader-sync-banner.png"))
-    reader.goToRemote()
-    assert not reader.hasRemote
+    reader.remote.go()
+    assert not reader.remote.available
     qtbot.waitUntil(
-        lambda: reader._loc("xpointer", "").startswith("/body/DocFragment[4]/body/p["),
+        lambda: reader.location.xpointer.startswith("/body/DocFragment[4]/body/p["),
         timeout=10_000,
     )

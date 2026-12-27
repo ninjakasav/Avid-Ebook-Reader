@@ -9,11 +9,13 @@ import pytest
 from avid.core.annotations import COLORS
 from avid.core.covers import CoverCache
 from avid.core.db import Database
-from avid.ui import reader as reader_module
 from avid.ui import web
 from avid.ui.controller import AppController
 from avid.ui.notes import HIGHLIGHTS
-from avid.ui.reader import THEMES, ReaderController, bookmark_label, step
+from avid.ui.reader.bookmarks import bookmark_label
+from avid.ui.reader.controller import ReaderController
+from avid.ui.reader.settings import step
+from avid.ui.reader.themes import CHROME, THEMES
 from tests.core import books
 
 THEME_QML = Path(__file__).resolve().parents[2] / "avid" / "qml" / "Avid" / "DesignTokens.qml"
@@ -116,24 +118,99 @@ def test_bookmark_toggles_on_the_current_page(app):
     reader = app.reader
     reader.openBook(book_id(app, "epub"))
     relocate(reader, 12, "epubcfi(/6/4!/4,/2/1:0,/4/1:10)")
-    assert not reader.bookmarked
-    reader.toggleBookmark()
-    assert reader.bookmarked and reader.bookmarks.count == 1
-    row = reader.bookmarks.rows[0]
+    assert not reader.bookmarks.here
+    reader.bookmarks.toggle()
+    assert reader.bookmarks.here and reader.bookmarks.model.count == 1
+    row = reader.bookmarks.model.rows[0]
     assert row["label"] == "Chapter 1 · Page 12" and row["percent"] == "12%"
     # The page reports which bookmark it shows; toggling again removes it.
     relocate(reader, 12, "epubcfi(/6/4!/4,/2/1:0,/4/1:10)", bookmark=row["bookmarkId"])
-    reader.toggleBookmark()
-    assert not reader.bookmarked and reader.bookmarks.count == 0
+    reader.bookmarks.toggle()
+    assert not reader.bookmarks.here and reader.bookmarks.model.count == 0
+
+
+def test_search_shows_only_the_latest_search_s_matches(app):
+    reader = app.reader
+    reader.openBook(book_id(app, "epub"))
+    log = sent(reader)
+    found = [{"cfi": "epubcfi(/6/4!/4)", "pre": "the ", "match": "wind", "post": " blew"}]
+
+    def report(query: str, done: bool) -> None:
+        reader.bridge.searched(json.dumps({"query": query, "results": found, "done": done}))
+
+    reader.search.start("  wind ")
+    assert log == [("search", {"query": "wind"})]
+    assert reader.search.query == "wind" and not reader.search.done
+    report("rain", True)  # an earlier search, still running in the page
+    assert reader.search.results.count == 0 and not reader.search.done
+    report("wind", False)
+    assert reader.search.results.rows[0]["match"] == "wind" and not reader.search.done
+    report("wind", True)
+    assert reader.search.done
+    reader.search.clear()
+    assert log[-1] == ("clearSearch", {})
+    assert reader.search.query == "" and reader.search.results.count == 0
+
+
+def test_the_contents_follow_the_chapter_being_read(app):
+    reader = app.reader
+    reader.openBook(book_id(app, "epub"))
+    toc = [{"label": "One", "href": "1"}, {"label": "Two", "href": "2", "depth": 1}, "junk"]
+    reader.bridge.opened(json.dumps({"toc": toc, "sections": [0, 0.4, "x", 1]}))
+    assert [r["label"] for r in reader.toc.rows] == ["One", "Two"]
+    assert reader.sections == [0.4]
+    assert reader.chapterIndex == -1
+    relocate(reader, 50, "epubcfi(/6/4!/4)", chapterHref="2")
+    assert reader.chapterIndex == 1
+    relocate(reader, 51, "epubcfi(/6/4!/6)", chapterHref="not in the contents")
+    assert reader.chapterIndex == 1  # still in the last chapter known
+
+
+def test_what_the_page_says_after_closing_is_ignored(app):
+    reader = app.reader
+    bid = book_id(app, "epub")
+    reader.openBook(bid)
+    relocate(reader, 12, "epubcfi(/6/4!/4)")
+    reader.close()
+    relocate(reader, 90, "epubcfi(/6/8!/4)")
+    reader.bridge.opened(json.dumps({"toc": [{"label": "One", "href": "1"}]}))
+    reader.bridge.failed("gone")
+    assert (reader.page, reader.toc.count, reader.error) == (0, 0, "")
+    assert reader.notesController.addNote("Nowhere to put this.") == ""
+    state = reader.reading.state(bid)
+    assert state is not None and state.fraction == 0.12
+
+
+def test_an_error_from_the_page_shows_until_the_next_book(app):
+    reader = app.reader
+    reader.openBook(book_id(app, "epub"))
+    reader.bridge.failed("")
+    assert reader.error == "The book could not be opened."
+    log = sent(reader)
+    reader.bridge.ready()
+    assert "open" not in [name for name, _ in log]
+    reader.openBook(book_id(app, "epub"))
+    assert reader.error == ""
+
+
+def test_the_page_can_reach_only_its_own_messages(app):
+    """Everything on the web channel object is open to the page's scripts."""
+    meta = app.reader.channel.metaObject()
+    methods = range(meta.methodOffset(), meta.methodCount())
+    assert {bytes(meta.method(i).name().data()).decode() for i in methods} == {
+        "command", "ready", "opened", "relocated", "resolved", "searched", "failed", "key",
+        "selected", "annotationClicked", "openExternal",
+    }  # fmt: skip
+    assert meta.propertyCount() == meta.propertyOffset()
 
 
 def test_going_to_a_bookmark_sends_its_position(app):
     reader = app.reader
     reader.openBook(book_id(app, "epub"))
     relocate(reader, 30, "epubcfi(/6/6!/4,/2/1:0,/4/1:10)")
-    reader.toggleBookmark()
+    reader.bookmarks.toggle()
     log = sent(reader)
-    reader.goToBookmark(reader.bookmarks.rows[0]["bookmarkId"])
+    reader.bookmarks.goTo(reader.bookmarks.model.rows[0]["bookmarkId"])
     assert log == [("goTo", {"target": "epubcfi(/6/6!/4,/2/1:0,/4/1:10)"})]
 
 
@@ -147,32 +224,32 @@ def test_a_missing_file_is_reported(app, tmp_path):
 def test_settings_are_remembered(app):
     reader = app.reader
     log = sent(reader)
-    reader.setLayout("scroll")
-    reader.setTheme("sepia")
-    reader.stepFontSize(1)
-    reader.setOverrideFonts(True)
-    reader.setLayout("nonsense")
+    reader.settings.setLayout("scroll")
+    reader.settings.setTheme("sepia")
+    reader.settings.stepFontSize(1)
+    reader.settings.setOverrideFonts(True)
+    reader.settings.setLayout("nonsense")
     assert log[0] == ("layout", {"mode": "scroll"})
     assert log[1][0] == "theme" and log[1][1]["page"] == THEMES["sepia"]["page"]
     font = {"family": "book", "size": 17, "lineHeight": 1.62, "override": True, "width": 720}
     name, args = log[-1]
     assert name == "font" and {k: args[k] for k in font} == font and args["stack"] == ""
-    reader.setFontFamily("Inter")
+    reader.settings.setFontFamily("Inter")
     assert log[-1][1]["stack"] == '"Inter", sans-serif'
     again = ReaderController(app.db)
-    assert again.layout == "scroll" and again.themeName == "sepia"
-    assert again.fontSize == 17 and again.overrideFonts
+    assert again.settings.layout == "scroll" and again.settings.themeName == "sepia"
+    assert again.settings.fontSize == 17 and again.settings.overrideFonts
 
 
 def test_column_width_steps_and_is_remembered(app):
     reader = app.reader
     log = sent(reader)
-    assert reader.columnWidth == 720
-    reader.stepColumnWidth(1)
-    assert reader.columnWidth == 760 and log[-1][1]["width"] == 760
-    reader.setColumnWidth(5000)
-    assert reader.columnWidth == reader.maxColumnWidth
-    assert ReaderController(app.db).columnWidth == reader.maxColumnWidth
+    assert reader.settings.columnWidth == 720
+    reader.settings.stepColumnWidth(1)
+    assert reader.settings.columnWidth == 760 and log[-1][1]["width"] == 760
+    reader.settings.setColumnWidth(5000)
+    assert reader.settings.columnWidth == reader.settings.maxColumnWidth
+    assert ReaderController(app.db).settings.columnWidth == reader.settings.maxColumnWidth
 
 
 def test_keys_from_the_page_become_actions(app):
@@ -193,13 +270,13 @@ def test_the_page_gets_the_highlight_colours_for_its_paper(app):
     assert set(HIGHLIGHTS) == set(COLORS)
     log = sent(app.reader)
     for theme, shade in (("oled", 1), ("sepia", 0)):
-        app.reader.setTheme(theme)
+        app.reader.settings.setTheme(theme)
         assert log[-1][1]["highlights"]["blue"] == HIGHLIGHTS["blue"][shade]
 
 
 def test_the_book_s_own_fonts_are_the_default(app):
-    assert app.reader.fontFamily == "book"
-    assert app.reader.fontChoices[0]["value"] == "book"
+    assert app.reader.settings.fontFamily == "book"
+    assert app.reader.settings.fontChoices[0]["value"] == "book"
 
 
 def test_bookmark_labels_carry_the_page():
@@ -228,7 +305,7 @@ def test_paper_theme_matches_the_design_tokens():
     assert paper["page"] == token("paperPage")
     assert paper["ink"] == token("inkPrimary")
     assert paper["muted"] == token("inkMuted")
-    assert reader_module.CHROME["accent"] == token("accent")
+    assert CHROME["accent"] == token("accent")
 
 
 # -- avid:// ---------------------------------------------------------------------------

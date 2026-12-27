@@ -24,13 +24,14 @@ SORT_BY = ("title", "author", "series", "year_desc", "year_asc")
 
 @dataclass(frozen=True)
 class BookInfo:
-    """A book file as the note document names it."""
+    """A book file, as the reader and the note document name it."""
 
     id: int
     path: str
     title: str
     authors: str  # "Terry Pratchett, Neil Gaiman"
     identifier: str
+    format: str = ""
 
 
 @dataclass(frozen=True)
@@ -421,18 +422,21 @@ class LibraryStore:
 
     def book_info(self, book_id: int) -> BookInfo | None:
         rows = self.db.query(
-            "SELECT title, authors, identifier FROM books WHERE id = ?", (book_id,)
+            "SELECT b.title, b.authors, b.identifier, b.format, b.rel_path, l.root_path"
+            " FROM books b JOIN libraries l ON l.id = b.library_id WHERE b.id = ?",
+            (book_id,),
         )
-        path = self.book_path(book_id)
-        if not rows or path is None:
+        if not rows:
             return None
         r = rows[0]
+        path = os.path.join(r["root_path"], r["rel_path"])
         return BookInfo(
             id=book_id,
             path=path,
             title=r["title"] or os.path.basename(path),
             authors=(r["authors"] or "").replace(" & ", ", "),
             identifier=r["identifier"] or "",
+            format=r["format"],
         )
 
     def book_path(self, book_id: int) -> str | None:

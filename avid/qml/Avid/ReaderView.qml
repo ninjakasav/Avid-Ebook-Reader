@@ -4,8 +4,8 @@ import QtQml
 import QtQuick
 
 // The open book (design frames 04, 05, 06): toolbar, page, bottom bar. The book shows
-// in WebReaderPage. The popovers (bookmarks, layout and theme, search, text, contents)
-// are not in the design; they use the menu surface and the existing controls.
+// in WebReaderPage. The popovers (BookmarksPopover and the others below) are not in the
+// design; they use the menu surface and the existing controls.
 Item {
     id: root
 
@@ -39,16 +39,16 @@ Item {
             root.notes.toggleOpen()
             break
         case "bookmark":
-            root.reader.toggleBookmark()
+            root.reader.bookmarks.toggle()
             break
         case "bigger":
-            root.reader.stepFontSize(1)
+            root.reader.settings.stepFontSize(1)
             break
         case "smaller":
-            root.reader.stepFontSize(-1)
+            root.reader.settings.stepFontSize(-1)
             break
         case "resetSize":
-            root.reader.resetFontSize()
+            root.reader.settings.resetFontSize()
             break
         case "search":
             searchPopover.toggleAt(toolbar.searchButton, "right", false)
@@ -131,25 +131,21 @@ Item {
                     color: Theme.statusError
                 }
 
-                Text {
+                UiText {
                     objectName: "readerError"
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: qsTr("“%1” could not be opened.").arg(root.reader.title)
                     font: Theme.fontUiHeading
-                    color: Theme.textPrimary
-                    renderType: Text.NativeRendering
                 }
 
-                Text {
+                UiText {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: root.reader.error
-                    font: Theme.fontUiBody
                     color: Theme.textSecondary
-                    renderType: Text.NativeRendering
                 }
 
                 Button {
@@ -197,19 +193,19 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         y: toolbar.height + Theme.space3
         width: Math.min(560, parent.width - 2 * Theme.space5)
-        visible: root.reader.hasRemote
+        visible: root.reader.remote.available
         kind: "info"
         iconName: "refresh"
-        title: qsTr("KOReader on %1 is at %2%").arg(root.reader.remoteDevice).arg(root.reader.remotePercent)
+        title: qsTr("KOReader on %1 is at %2%").arg(root.reader.remote.device).arg(root.reader.remote.percent)
         body: qsTr("You're at %1% here.").arg(Math.round(root.reader.fraction * 100))
         actionText: qsTr("Go there")
         secondaryText: qsTr("Stay here")
         onActionClicked: {
-            root.reader.goToRemote()
+            root.reader.remote.go()
             root.focusPage()
         }
         onSecondaryClicked: {
-            root.reader.dismissRemote()
+            root.reader.remote.dismiss()
             root.focusPage()
         }
     }
@@ -226,472 +222,41 @@ Item {
 
     // -- popovers ---------------------------------------------------------------------
 
-    Popover {
+    BookmarksPopover {
         id: bookmarksPopover
 
-        objectName: "bookmarksPopover"
-        title: qsTr("BOOKMARKS")
-        width: 320
+        reader: root.reader
         onClosed: root.focusPage()
-
-        contentItem: Column {
-            spacing: Theme.space3
-
-            Button {
-                objectName: "toggleBookmark"
-                width: parent.width
-                iconName: root.reader.bookmarked ? "bookmark-filled" : "bookmark"
-                text: root.reader.bookmarked ? qsTr("Remove this page's bookmark")
-                                             : qsTr("Bookmark this page")
-                enabled: root.reader.page > 0
-                onClicked: root.reader.toggleBookmark()
-            }
-
-            Text {
-                width: parent.width
-                visible: root.reader.bookmarks.count === 0
-                wrapMode: Text.WordWrap
-                text: qsTr("No bookmarks yet. Ctrl+B marks the page you are on.")
-                font: Theme.fontUiSmall
-                color: Theme.textMuted
-                renderType: Text.NativeRendering
-            }
-
-            ListView {
-                id: bookmarkList
-
-                objectName: "bookmarkList"
-                width: parent.width
-                height: Math.min(contentHeight, 320)
-                visible: count > 0
-                clip: true
-                model: root.reader.bookmarks
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
-
-                delegate: Rectangle {
-                    id: mark
-
-                    required property int bookmarkId
-                    required property string label
-                    required property string percent
-
-                    width: bookmarkList.width
-                    height: 36
-                    color: markMouse.containsMouse ? Theme.bgSurfaceHover : "transparent"
-                    radius: Theme.radiusSmall
-
-                    MouseArea {
-                        id: markMouse
-
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.reader.goToBookmark(mark.bookmarkId)
-                            bookmarksPopover.close()
-                        }
-                    }
-
-                    Text {
-                        x: Theme.space2
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 100
-                        elide: Text.ElideRight
-                        text: mark.label.length > 0 ? mark.label : qsTr("Bookmark")
-                        font: Theme.fontUiBody
-                        color: Theme.textPrimary
-                        renderType: Text.NativeRendering
-                    }
-
-                    Text {
-                        anchors.right: removeMark.left
-                        anchors.rightMargin: Theme.space2
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: mark.percent
-                        font: Theme.fontUiCaption
-                        color: Theme.textMuted
-                        renderType: Text.NativeRendering
-                    }
-
-                    IconButton {
-                        id: removeMark
-
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        size: 24
-                        iconName: "close"
-                        toolTip: qsTr("Remove bookmark")
-                        visible: markMouse.containsMouse || hovered
-                        onClicked: root.reader.removeBookmark(mark.bookmarkId)
-                    }
-                }
-            }
-        }
     }
 
-    Popover {
+    AppearancePopover {
         id: appearancePopover
 
-        objectName: "appearancePopover"
-        title: qsTr("LAYOUT")
-        width: 320
+        settings: root.reader.settings
+        viewHeight: root.height
         onClosed: root.focusPage()
-
-        contentItem: Column {
-            spacing: Theme.space3
-
-            SegmentedChoice {
-                objectName: "layoutChoice"
-                width: parent.width
-                choices: root.reader.layoutChoices
-                value: root.reader.layout
-                onChosen: (value) => root.reader.setLayout(value)
-            }
-
-            Item { width: 1; height: Theme.space1 }
-
-            Flickable {
-                id: themeScroll
-
-                width: parent.width
-                height: Math.min(themeColumn.implicitHeight, root.height * 0.55)
-                contentHeight: themeColumn.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
-
-                Column {
-                    id: themeColumn
-
-                    width: themeScroll.width
-                    spacing: Theme.space2
-
-                    Repeater {
-                        model: [
-                            { title: qsTr("LIGHT THEMES"), dark: false },
-                            { title: qsTr("DARK THEMES"), dark: true },
-                        ]
-
-                        delegate: Column {
-                            id: group
-
-                            required property var modelData
-
-                            width: themeColumn.width
-                            spacing: Theme.space2
-
-                            Text {
-                                text: group.modelData.title
-                                font: Theme.fontUiOverline
-                                color: Theme.textLabel
-                                renderType: Text.NativeRendering
-                            }
-
-                            Grid {
-                                columns: 4
-                                columnSpacing: Theme.space2
-                                rowSpacing: Theme.space2
-
-                                Repeater {
-                                    model: root.reader.themeChoices.filter(t => t.dark === group.modelData.dark)
-
-                                    delegate: Column {
-                                        id: swatch
-
-                                        required property var modelData
-
-                                        readonly property bool selected: modelData.value === root.reader.themeName
-
-                                        objectName: "theme_" + modelData.value
-                                        spacing: Theme.space1
-
-                                        Rectangle {
-                                            width: 66
-                                            height: 44
-                                            radius: Theme.radiusSmall
-                                            color: swatch.modelData.page
-                                            border.width: swatch.selected ? 2 : 1
-                                            border.color: swatch.selected ? Theme.accent
-                                                        : swatchMouse.containsMouse ? Theme.textSecondary : Theme.borderStrong
-                                            Accessible.role: Accessible.RadioButton
-                                            Accessible.name: swatch.modelData.text
-                                            Accessible.checked: swatch.selected
-
-                                            Row {
-                                                anchors.centerIn: parent
-                                                spacing: 3
-
-                                                Text {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    text: "Aa"
-                                                    font.family: "Avid Serif"
-                                                    font.pixelSize: 15
-                                                    color: swatch.modelData.ink
-                                                }
-
-                                                // The theme's link colour, where it has one.
-                                                Rectangle {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    visible: (swatch.modelData.link ?? "").length > 0
-                                                    width: 5
-                                                    height: 5
-                                                    radius: 2.5
-                                                    color: swatch.modelData.link ?? "transparent"
-                                                }
-                                            }
-
-                                            MouseArea {
-                                                id: swatchMouse
-
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.reader.setTheme(swatch.modelData.value)
-                                            }
-                                        }
-
-                                        Text {
-                                            width: 66
-                                            horizontalAlignment: Text.AlignHCenter
-                                            elide: Text.ElideRight
-                                            text: swatch.modelData.text
-                                            font: Theme.fontUiCaption
-                                            color: swatch.selected ? Theme.textPrimary : Theme.textMuted
-                                            renderType: Text.NativeRendering
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
-    Popover {
+    SearchPopover {
         id: searchPopover
 
-        objectName: "searchPopover"
-        width: 380
-        onOpened: searchField.forceActiveFocus()
+        reader: root.reader
         onClosed: root.focusPage()
-
-        readonly property int resultCount: root.reader.searchResults.count
-
-        contentItem: Column {
-            spacing: Theme.space3
-
-            SearchField {
-                id: searchField
-
-                objectName: "bookSearchField"
-                width: parent.width
-                placeholderText: qsTr("Search in this book")
-                onSearched: (query) => root.reader.search(query)
-                Keys.onReturnPressed: root.reader.search(text)
-            }
-
-            Text {
-                visible: root.reader.searchQuery.length > 0
-                text: !root.reader.searchDone
-                    ? qsTr("Searching… %n result(s) so far", "", searchPopover.resultCount)
-                    : searchPopover.resultCount === 0 ? qsTr("No matches")
-                    : qsTr("%n result(s)", "", searchPopover.resultCount)
-                font: Theme.fontUiCaption
-                color: Theme.textMuted
-                renderType: Text.NativeRendering
-            }
-
-            ListView {
-                id: resultList
-
-                objectName: "searchResults"
-                width: parent.width
-                height: Math.min(contentHeight, 360)
-                visible: count > 0 && root.reader.searchQuery.length > 0
-                clip: true
-                model: root.reader.searchResults
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
-
-                delegate: Rectangle {
-                    id: hit
-
-                    required property string target
-                    required property string pre
-                    required property string match
-                    required property string post
-
-                    function htmlEscape(s: string): string {
-                        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-                    }
-
-                    width: resultList.width
-                    height: excerpt.implicitHeight + Theme.space3
-                    color: hitMouse.containsMouse ? Theme.bgSurfaceHover : "transparent"
-                    radius: Theme.radiusSmall
-
-                    Text {
-                        id: excerpt
-
-                        x: Theme.space2
-                        y: Theme.space2 * 0.75
-                        width: parent.width - Theme.space4
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        wrapMode: Text.WordWrap
-                        textFormat: Text.StyledText
-                        text: hit.htmlEscape(hit.pre.slice(-60)) + "<b><font color=\"" + Theme.accent + "\">"
-                            + hit.htmlEscape(hit.match) + "</font></b>" + hit.htmlEscape(hit.post.slice(0, 80))
-                        font: Theme.fontUiSmall
-                        color: Theme.textSecondary
-                        renderType: Text.NativeRendering
-                    }
-
-                    MouseArea {
-                        id: hitMouse
-
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.reader.goTo(hit.target)
-                    }
-                }
-            }
-        }
     }
 
-    Popover {
+    TextPopover {
         id: fontsPopover
 
-        objectName: "fontsPopover"
-        title: qsTr("TEXT")
-        width: 320
+        settings: root.reader.settings
         onClosed: root.focusPage()
-
-        contentItem: Column {
-            spacing: Theme.space3
-
-            Select {
-                objectName: "fontFamilySelect"
-                width: parent.width
-                label: qsTr("Font")
-                model: root.reader.fontChoices
-                textRole: "text"
-                valueRole: "value"
-                currentIndex: count > 0 ? indexOfValue(root.reader.fontFamily) : -1
-                onActivated: root.reader.setFontFamily(currentValue)
-            }
-
-            StepperRow {
-                objectName: "fontSizeStepper"
-                width: parent.width
-                label: qsTr("Size")
-                valueText: qsTr("%1 px").arg(Math.round(root.reader.fontSize * 10) / 10)
-                canDecrease: root.reader.fontSize > root.reader.minFontSize
-                canIncrease: root.reader.fontSize < root.reader.maxFontSize
-                onDecreased: root.reader.stepFontSize(-1)
-                onIncreased: root.reader.stepFontSize(1)
-            }
-
-            StepperRow {
-                width: parent.width
-                label: qsTr("Line spacing")
-                valueText: (Math.round(root.reader.lineHeight * 100) / 100).toFixed(2)
-                canDecrease: root.reader.lineHeight > root.reader.minLineHeight
-                canIncrease: root.reader.lineHeight < root.reader.maxLineHeight
-                onDecreased: root.reader.stepLineHeight(-1)
-                onIncreased: root.reader.stepLineHeight(1)
-            }
-
-            StepperRow {
-                objectName: "columnWidthStepper"
-                width: parent.width
-                label: qsTr("Column width")
-                valueText: qsTr("%1 px").arg(root.reader.columnWidth)
-                canDecrease: root.reader.columnWidth > root.reader.minColumnWidth
-                canIncrease: root.reader.columnWidth < root.reader.maxColumnWidth
-                onDecreased: root.reader.stepColumnWidth(-1)
-                onIncreased: root.reader.stepColumnWidth(1)
-            }
-
-            Switch {
-                objectName: "overrideFonts"
-                width: parent.width
-                text: qsTr("Use these settings over the book's own")
-                checked: root.reader.overrideFonts
-                onToggled: root.reader.setOverrideFonts(checked)
-            }
-        }
     }
 
-    Popover {
+    ContentsPopover {
         id: tocPopover
 
-        objectName: "tocPopover"
-        title: qsTr("CONTENTS")
-        width: 360
-        onOpened: tocList.positionViewAtIndex(Math.max(0, tocList.currentRow), ListView.Center)
+        reader: root.reader
+        viewHeight: root.height
         onClosed: root.focusPage()
-
-        contentItem: ListView {
-            id: tocList
-
-            readonly property int currentRow: root.reader.chapterIndex
-
-            implicitHeight: Math.min(contentHeight, root.height * 0.6)
-            clip: true
-            model: root.reader.toc
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-
-            delegate: Rectangle {
-                id: entry
-
-                required property string label
-                required property string href
-                required property int depth
-                required property bool current
-
-                width: tocList.width
-                height: 32
-                radius: Theme.radiusSmall
-                color: entryMouse.containsMouse ? Theme.bgSurfaceHover : "transparent"
-
-                Rectangle {
-                    visible: entry.current
-                    width: 2
-                    height: parent.height - 8
-                    y: 4
-                    color: Theme.accent
-                }
-
-                Text {
-                    x: Theme.space3 + Math.min(entry.depth, 4) * 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - x - Theme.space2
-                    elide: Text.ElideRight
-                    text: entry.label
-                    font: entry.current ? Theme.fontUiBodyStrong : Theme.fontUiBody
-                    color: entry.current ? Theme.textPrimary : Theme.textSecondary
-                    renderType: Text.NativeRendering
-                }
-
-                MouseArea {
-                    id: entryMouse
-
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        root.reader.goTo(entry.href)
-                        tocPopover.close()
-                    }
-                }
-            }
-        }
     }
 
     // -- keyboard (when the page itself does not have focus) ---------------------------

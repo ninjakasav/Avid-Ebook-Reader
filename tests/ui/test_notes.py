@@ -282,7 +282,7 @@ def test_going_to_an_entry_asks_for_a_flash(app):
     log = sent(reader)
     notes.goTo(uid)
     ((name, args),) = log
-    assert name == "goTo" and args == {"target": reader.here(), "flash": True}
+    assert name == "goTo" and args == {"target": reader.location.here, "flash": True}
 
 
 def test_the_library_counts_notes_and_opens_them(app):

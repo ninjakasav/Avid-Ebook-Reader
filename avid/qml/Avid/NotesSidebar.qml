@@ -42,23 +42,20 @@ Rectangle {
 
     // -- header ---------------------------------------------------------------------------
 
-    Text {
+    UiText {
         x: Theme.space5
         y: 16
         text: qsTr("Notes")
         font: Theme.fontUiBodyStrong
-        color: Theme.textPrimary
-        renderType: Text.NativeRendering
     }
 
-    Text {
+    UiText {
         objectName: "notesCount"
         x: 72
         y: 17
         text: root.notes.count > 0 ? String(root.notes.count) : ""
         font: Theme.fontUiSmall
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 
     IconButton {
@@ -167,7 +164,7 @@ Rectangle {
             width: list.width
             spacing: Theme.space2
 
-            Text {
+            UiText {
                 visible: entry.section.length > 0
                 x: Theme.space2
                 topPadding: entry.index > 0 ? Theme.space3 : 0
@@ -176,7 +173,6 @@ Rectangle {
                 text: entry.section.toUpperCase()
                 font: Theme.fontUiOverline
                 color: Theme.textMuted
-                renderType: Text.NativeRendering
             }
 
             Rectangle {
@@ -216,7 +212,7 @@ Rectangle {
                     width: parent.width - x - Theme.space3
                     spacing: Theme.space2
 
-                    Text {
+                    UiText {
                         id: quoteText
 
                         visible: entry.quote.length > 0
@@ -228,20 +224,16 @@ Rectangle {
                         font: Theme.fontUiSmall
                         lineHeight: 1.25
                         color: Theme.textSecondary
-                        renderType: Text.NativeRendering
                     }
 
-                    Text {
+                    UiText {
                         objectName: "noteBody"
                         visible: entry.body.length > 0 && !entry.editing
                         width: parent.width
                         wrapMode: Text.WordWrap
                         textFormat: Text.MarkdownText
                         text: entry.body
-                        font: Theme.fontUiBody
-                        color: Theme.textPrimary
                         linkColor: Theme.accent
-                        renderType: Text.NativeRendering
                     }
 
                     NoteEditor {
@@ -263,14 +255,13 @@ Rectangle {
                         height: meta.height
                         visible: !entry.editing
 
-                        Text {
+                        UiText {
                             id: meta
 
                             text: (entry.page > 0 ? qsTr("p. %1").arg(entry.page) : qsTr("Not placed"))
                                   + (entry.kind === "note" ? qsTr(" · Note") : "")
                             font: Theme.fontUiCaption
                             color: Theme.textMuted
-                            renderType: Text.NativeRendering
                         }
 
                         Row {
@@ -302,7 +293,7 @@ Rectangle {
         }
     }
 
-    Text {
+    UiText {
         objectName: "notesEmpty"
         x: Theme.space5
         y: list.y + Theme.space2
@@ -315,7 +306,6 @@ Rectangle {
         font: Theme.fontUiSmall
         lineHeight: 1.3
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 
     // -- sync status ------------------------------------------------------------------------
@@ -346,7 +336,7 @@ Rectangle {
                  : Theme.textMuted
         }
 
-        Text {
+        UiText {
             objectName: "notesSyncStatus"
             x: Theme.space5 + 14
             anchors.verticalCenter: parent.verticalCenter
@@ -355,7 +345,6 @@ Rectangle {
             text: root.notes.syncText
             font: Theme.fontUiCaption
             color: root.notes.syncState === "error" ? Theme.statusError : Theme.textMuted
-            renderType: Text.NativeRendering
         }
 
         TextLink {
@@ -432,26 +421,23 @@ Rectangle {
                 }
             }
 
-            Text {
+            UiText {
                 x: Theme.space3
                 y: Theme.space3
                 width: parent.width - 2 * Theme.space3
                 visible: area.length === 0 && area.preeditText.length === 0
                 elide: Text.ElideRight
                 text: editor.placeholder
-                font: Theme.fontUiBody
                 color: Theme.textMuted
-                renderType: Text.NativeRendering
             }
 
-            Text {
+            UiText {
                 x: Theme.space3
                 y: parent.height - height - Theme.space2
                 visible: editor.hint.length > 0
                 text: editor.hint
                 font: Theme.fontUiCaption
                 color: Theme.textMuted
-                renderType: Text.NativeRendering
             }
         }
 

@@ -1,7 +1,7 @@
 // Host page for EPUB, MOBI/AZW3, FB2 and CBZ books, on foliate-js.
 //
 // Python drives the page through the web channel object `bridge` (ReaderBridge in
-// avid/ui/reader.py): it emits `command(name, json)` and the page answers through the
+// avid/ui/reader/page.py): it emits `command(name, json)` and the page answers through the
 // bridge's slots: ready, opened, relocated, searched, resolved, failed, key, openExternal,
 // selected, annotationClicked.
 

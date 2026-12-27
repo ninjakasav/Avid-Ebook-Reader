@@ -45,7 +45,7 @@ from avid.ui.models import (
     ShelfListModel,
 )
 from avid.ui.notesync import NoteSyncController
-from avid.ui.reader import ReaderController
+from avid.ui.reader.controller import ReaderController
 from avid.ui.sync import SyncController
 
 log = logging.getLogger(__name__)
@@ -143,21 +143,19 @@ class AppController(QObject):
         self._continue = ContinueReadingModel(self)
         self._rows = BookRowsModel(self)
         self._appearance = AppearanceController(db, self)
-        self._reader = ReaderController(db, self)
+        secrets = secrets or Secrets(memory=True)
+        self._sync = SyncController(db, self.jobs, secrets, transport=sync_transport, parent=self)
+        self._notesync = NoteSyncController(
+            db, self.jobs, secrets, transport=notes_transport, parent=self
+        )
+        self._reader = ReaderController(db, self._sync, self._notesync, self)
         self._appearance.changed.connect(self._follow_appearance)
         self._follow_appearance()
         self._reader.closed.connect(self._reader_closed)
         self._reader.changed.connect(self._reader_changed)
-        secrets = secrets or Secrets(memory=True)
         self._catalogs = CatalogController(
             db, self.jobs, secrets, transport=opds_transport, parent=self
         )
-        self._sync = SyncController(db, self.jobs, secrets, transport=sync_transport, parent=self)
-        self._reader.sync = self._sync
-        self._notesync = NoteSyncController(
-            db, self.jobs, secrets, transport=notes_transport, parent=self
-        )
-        self._reader.notes.attach(self._notesync)
         self._notesync.bookChanged.connect(self._notes_synced)
         self._catalogs.changed.connect(self.currentChanged)
         self._downloads = DownloadController(
@@ -222,7 +220,7 @@ class AppController(QObject):
 
     def _follow_appearance(self) -> None:
         a = self._appearance
-        self._reader.follow_appearance(a.resolved_mode, a._get_colors())
+        self._reader.settings.follow_appearance(a.resolved_mode, a._get_colors())
 
     def _get_appearance(self) -> AppearanceController:
         return self._appearance

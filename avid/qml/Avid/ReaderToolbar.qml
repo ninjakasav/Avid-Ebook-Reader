@@ -48,8 +48,8 @@ Rectangle {
             id: bookmarksButton
 
             objectName: "readerBookmarks"
-            iconName: root.reader.bookmarked ? "bookmark-filled" : "bookmark"
-            active: root.reader.bookmarked
+            iconName: root.reader.bookmarks.here ? "bookmark-filled" : "bookmark"
+            active: root.reader.bookmarks.here
             toolTip: qsTr("Bookmarks")
             onClicked: root.bookmarksClicked()
         }
@@ -83,13 +83,12 @@ Rectangle {
         Keys.onEscapePressed: focus = false
     }
 
-    Text {
+    UiText {
         x: pageField.x + pageField.width + Theme.space2
         anchors.verticalCenter: pageField.verticalCenter
         text: root.reader.pages > 0 ? qsTr("/ %1").arg(root.reader.pages) : ""
         font: Theme.fontUiSmall
         color: Theme.textMuted
-        renderType: Text.NativeRendering
     }
 
     Row {

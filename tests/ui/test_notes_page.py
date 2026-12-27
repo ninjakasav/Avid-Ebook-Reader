@@ -84,7 +84,7 @@ def test_select_highlight_and_click_it(qtbot, window):  # noqa: F811
     drawn = json.loads(
         run(qtbot, win, DRAWN_JS.replace("CLICK", "false"), lambda t: '"groups":1' in t)
     )
-    dark = bool(reader.theme.get("dark"))
+    dark = bool(reader.settings.theme.get("dark"))
     assert drawn["fill"].upper() == ("#4F86BC" if dark else "#6FA8DC")  # blue, for this paper
     assert not menu.property("visible")
     assert notes.model.rows[0]["quote"] == PARAGRAPH[:40].strip()
@@ -294,9 +294,9 @@ def test_shortcuts_work_from_the_page_and_from_the_interface(qtbot, window):  # 
 
     # With the keyboard outside the page, ReaderView.qml listens for the same keys.
     win.contentItem().forceActiveFocus()
-    size = reader.fontSize
+    size = reader.settings.fontSize
     QTest.keyClick(win, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)
-    qtbot.waitUntil(lambda: reader.fontSize < size, timeout=3000)
+    qtbot.waitUntil(lambda: reader.settings.fontSize < size, timeout=3000)
     QTest.keyClick(win, Qt.Key.Key_F11)
     qtbot.waitUntil(lambda: win.visibility() == QWindow.Visibility.FullScreen, timeout=3000)
     win.contentItem().forceActiveFocus()
