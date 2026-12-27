@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 — 2026-12-27
+
+- A note changed in Blinko and edited in Avid while it was syncing keeps both texts. Before,
+  the text from Blinko was lost.
+- Ctrl+−, Ctrl++ and F11 work in the reader when the keyboard is outside the page.
+- "Browse catalogs" in an empty library opens the catalogs.
+- KOReader sync and Blinko servers on the internet are refused when their address starts with
+  `HTTP://` in capitals, as they already were with `http://`.
+
 ## 0.2.2 — 2026-12-26
 
 - A library's first scan shows a card for each book as it is found. Before, all the new books

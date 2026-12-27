@@ -42,6 +42,16 @@
     <category>Viewer</category>
   </categories>
   <releases>
+    <release version="0.2.3" date="2026-12-27">
+      <description>
+        <ul>
+          <li>A note changed in Blinko and edited in Avid while it was syncing keeps both texts.</li>
+          <li>Ctrl+−, Ctrl++ and F11 work in the reader when the keyboard is outside the page.</li>
+          <li>"Browse catalogs" in an empty library opens the catalogs.</li>
+          <li>Unencrypted sync servers on the internet are refused however their address is capitalised.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-26">
       <description>
         <ul>
