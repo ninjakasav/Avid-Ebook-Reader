@@ -64,7 +64,7 @@ def merge(
             elif _same(m, b):
                 out[uid] = _keep_local_fields(t, m)  # only the server changed it
             else:
-                out[uid] = _both_edited(m, t)
+                out[uid] = _both_edited(m, _keep_local_fields(t, m))
         elif m is not None:  # not on the server
             if b is None or not _same(m, b):
                 out[uid] = m  # new here, or deleted there but edited here
@@ -82,9 +82,12 @@ def merge(
 
 
 def _keep_local_fields(remote: Annotation, local: Annotation) -> Annotation:
-    """The server's edit, with what only this device knows (its XPointer, when the
-    server's copy lost it)."""
+    """The server's edit, with what only this device knows (its XPointer, page and
+    place, when the server's copy lost them)."""
     result = remote.with_()
+    if result.cfi == local.cfi:
+        result.page = result.page or local.page
+        result.fraction = result.fraction or local.fraction
     if not result.xpointer:
         result.xpointer = local.xpointer
     if not result.created_at:

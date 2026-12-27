@@ -177,6 +177,26 @@ def test_watching_can_be_switched_on_and_off(qtbot, tmp_path, folder):
     db.close()
 
 
+def test_a_relocated_library_is_watched_at_its_new_folder(qtbot, tmp_path, folder):
+    db = Database(tmp_path / "avid.sqlite3")
+    ctl = AppController(db, CoverCache(tmp_path / "covers"), watch=True)
+    ctl._watch_timer.setInterval(100)
+    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):
+        ctl.addLibrary(str(folder), "", "folders", "epub", True)
+    moved = tmp_path / "Moved"
+    shutil.copytree(folder, moved)
+    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):
+        assert ctl.relocateLibrary(ctl.currentLibraryId, str(moved)) == ""
+
+    with qtbot.assertNotEmitted(ctl.scanFinished, wait=500):
+        books.make_epub(folder / "old.epub", title="Ignored", identifier="urn:uuid:4")
+    with qtbot.waitSignal(ctl.scanFinished, timeout=10_000):
+        books.make_epub(moved / "new.epub", title="Solaris", identifier="urn:uuid:3")
+    assert ctl.books.count == 4
+    ctl.shutdown()
+    db.close()
+
+
 def test_formats_shelf_sources_and_open_as(qtbot, controller, tmp_path):
     from tests.core.test_works import calibre_book
 

@@ -269,14 +269,14 @@ Rectangle {
     Menu {
         id: catalogMenu
 
+        objectName: "catalogMenu"
+
         property int catalogId: -1
 
         MenuItem {
+            objectName: "refreshCatalog"
             text: qsTr("Refresh")
-            onTriggered: {
-                root.app.catalogs.selectCatalog(catalogMenu.catalogId)
-                root.app.catalogs.refresh()
-            }
+            onTriggered: root.app.catalogs.refreshCatalog(catalogMenu.catalogId)
         }
 
         MenuItem {

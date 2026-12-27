@@ -14,6 +14,7 @@ from avid import app as avid_app
 from avid.core.covers import CoverCache
 from avid.core.db import Database
 from avid.core.opds.catalogs import Secrets
+from avid.core.opds.client import OpdsClient
 from avid.ui.controller import AppController
 from tests.core import books
 from tests.fixtures.feeds.servers import BY_NAME, PASSWORD, USERNAME
@@ -223,4 +224,27 @@ def test_downloads_on_cards_in_the_popover_and_the_badge(qtbot, ui, wire, tmp_pa
     downloads.clearFinished()
     assert downloads.model.count == 1  # the failed one stays, for Retry
     assert badge.property("visible")
+    assert messages == []
+
+
+def test_refresh_in_the_sidebar_menu_fetches_the_feed_once(qtbot, ui, monkeypatch):
+    window, controller, messages = ui
+    catalogs = controller.catalogs
+    home = catalogs.catalogs.rows[0]["catalogId"]
+    fetched = []
+    get = OpdsClient._get
+
+    def counted(self, url, *args, **kwargs):
+        fetched.append(url)
+        return get(self, url, *args, **kwargs)
+
+    monkeypatch.setattr(OpdsClient, "_get", counted)
+    find(window, "catalogMenu").setProperty("catalogId", home)
+    for expected in (1, 2):  # a first visit, then past the cache
+        find(window, "refreshCatalog").metaObject().invokeMethod(
+            find(window, "refreshCatalog"), "triggered"
+        )
+        settle(qtbot, catalogs)
+        assert catalogs.currentCatalogId == home
+        assert fetched.count(SE.url) == expected
     assert messages == []

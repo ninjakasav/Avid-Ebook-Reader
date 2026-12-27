@@ -37,8 +37,8 @@ class LibraryWatcher:
 
     def set_watched(self, libraries: dict[int, str]) -> None:
         """Watch exactly these {library id: root} folders."""
-        for library_id in list(self.watches):
-            if library_id not in libraries:
+        for library_id, watch in list(self.watches.items()):
+            if libraries.get(library_id) != watch.path:  # not watched now, or relocated
                 self.observer.unschedule(self.watches.pop(library_id))
         for library_id, root in libraries.items():
             if library_id not in self.watches:

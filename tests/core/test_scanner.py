@@ -171,6 +171,44 @@ def test_cancel_stops_the_scan(env):
     assert store.get(lib.id).status == "ready"
 
 
+def test_books_are_separate_while_the_first_scan_runs(env, monkeypatch):
+    _, store, scanner, _, root = env
+    monkeypatch.setattr("avid.core.scanner.WRITE_BATCH", 1)
+    for n in range(4):
+        books.make_epub(root / f"{n}.epub", title=f"Book {n}", identifier=f"urn:uuid:{n}")
+    lib = store.add(root)
+    seen = []
+    cancel = threading.Event()
+
+    def progress(done, total):
+        seen.append((done, len(store.books(lib.id))))
+        if done == 3:
+            cancel.set()
+
+    monkeypatch.setattr("avid.core.scanner.time.monotonic", iter(range(1000)).__next__)
+    result = scanner.scan(lib.id, progress=progress, cancel=cancel)
+    assert seen == [(0, 0), (1, 1), (2, 2), (3, 3)]
+    assert result.cancelled
+    assert len(store.books(lib.id)) == 3  # and they stay separate after a cancelled scan
+
+
+def test_a_cancelled_scan_still_groups_formats(env, monkeypatch):
+    _, store, scanner, _, root = env
+    monkeypatch.setattr("avid.core.scanner.WRITE_BATCH", 1)
+    # One book by its file name only (the titles differ), whichever two are read first.
+    books.make_epub(root / "a.epub", title="Dune", identifier="urn:uuid:1")
+    books.make_fb2(root / "a.fb2")
+    books.make_cbz(root / "a.cbz")
+    lib = store.add(root)
+    cancel = threading.Event()
+    monkeypatch.setattr("avid.core.scanner.time.monotonic", iter(range(1000)).__next__)
+    result = scanner.scan(
+        lib.id, progress=lambda done, _: cancel.set() if done == 2 else None, cancel=cancel
+    )
+    assert result.cancelled and result.added == 2
+    assert len(store.books(lib.id)) == 1
+
+
 def test_fingerprint_depends_on_content_not_name(tmp_path):
     a = tmp_path / "a.bin"
     a.write_bytes(os.urandom(300_000))

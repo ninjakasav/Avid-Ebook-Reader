@@ -311,6 +311,7 @@ class Scanner:
             report(force=True)
         except ScanCancelled:
             result.cancelled = True
+            assign_works(self.db, library_id)  # group what was indexed before the cancel
         finally:
             status = "offline" if result.offline else "ready"
             self.store.update(library_id, status=status, last_scan_at=time.time())
@@ -382,6 +383,7 @@ class Scanner:
                     (library_id, f.rel_path),
                 )
                 m = item.meta
+                work_hint = m.work_hint or identity_hint(m.title, m.authors)
                 values = (
                     format_of(f.rel_path),
                     f.size,
@@ -398,7 +400,7 @@ class Scanner:
                     m.description,
                     item.cover_key,
                     shelf_of(f.rel_path),
-                    m.work_hint or identity_hint(m.title, m.authors),
+                    work_hint,
                     m.year,
                     m.author_sort or "",
                 )
@@ -413,13 +415,15 @@ class Scanner:
                     book_id = changed_ids[f.rel_path]
                     result.updated += 1
                 else:
+                    # The hint serves as the work_key until assign_works settles it, so a
+                    # library shown during its first scan has one card for each book.
                     conn.execute(
                         """INSERT INTO books (format, size, mtime, fingerprint, title, sort_title,
                            authors, series, series_index, language, identifier, publisher,
                            description, cover_key, shelf_path, work_hint, year, author_sort,
-                           library_id, rel_path, added_at)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                        (*values, library_id, f.rel_path, now),
+                           work_key, library_id, rel_path, added_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (*values, work_hint, library_id, f.rel_path, now),
                     )
                     book_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
                     result.added += 1

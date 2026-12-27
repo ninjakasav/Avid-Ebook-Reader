@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass
 
@@ -140,6 +141,17 @@ def _split_entry(block: list[str]) -> tuple[list[str], str, str]:
     return before, "\n".join(quote).strip(), "\n".join(body).strip()
 
 
+def _number(value: object) -> float:
+    """A marker's number, or 0 when it is missing or damaged."""
+    if not isinstance(value, (int, float, str)):
+        return 0.0
+    try:
+        number = float(value)
+    except (ValueError, OverflowError):
+        return 0.0
+    return number if math.isfinite(number) else 0.0
+
+
 def _loose_notes(lines: list[str]) -> list[Annotation]:
     """Text without a marker: one new note per `##` section (or one for all of it).
     Its uid comes from its text, so parsing it twice gives the same note."""
@@ -199,7 +211,7 @@ def parse(content: str) -> Parsed:
         loose.extend(before)
         block = []
         kind = "highlight" if meta.get("k") == "h" else "note"
-        created = float(meta.get("t") or 0)
+        created = _number(meta.get("t"))
         annotations.append(
             Annotation(
                 uid=str(meta["u"]),
@@ -209,11 +221,11 @@ def parse(content: str) -> Parsed:
                 body=body,
                 color=str(meta.get("c") or "yellow"),
                 chapter=str(meta.get("ch") or ""),
-                page=int(meta.get("p") or 0),
-                fraction=float(meta.get("f") or 0),
+                page=int(_number(meta.get("p"))),
+                fraction=_number(meta.get("f")),
                 xpointer=str(meta.get("xp") or ""),
                 created_at=created,
-                updated_at=float(meta.get("m") or created),
+                updated_at=_number(meta.get("m")) or created,
             )
         )
     loose.extend(block)

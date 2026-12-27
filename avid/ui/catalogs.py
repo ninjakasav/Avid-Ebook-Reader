@@ -479,12 +479,20 @@ class CatalogController(QObject):
 
     @Slot(int)
     def selectCatalog(self, catalog_id: int) -> None:
+        self._open_root(catalog_id, fresh=False)
+
+    @Slot(int)
+    def refreshCatalog(self, catalog_id: int) -> None:
+        """Open a catalog at its root, past the cache."""
+        self._open_root(catalog_id, fresh=True)
+
+    def _open_root(self, catalog_id: int, *, fresh: bool) -> None:
         catalog = self.store.get(catalog_id)
         if catalog is None:
             return
         self._browse = _Browse(catalog_id, [_Page(catalog.name, catalog.url)])
         self.changed.emit()
-        self._load(fresh=False)
+        self._load(fresh=fresh)
 
     @Slot(str, str)
     def openFeed(self, href: str, title: str) -> None:

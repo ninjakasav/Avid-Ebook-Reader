@@ -124,6 +124,27 @@ def test_document_survives_a_marker_with_no_text():
     assert [(a.uid, a.body) for a in parsed.annotations] == [("a1", "")]
 
 
+@pytest.mark.parametrize("bad", ['"x"', "[1]", "{}", "NaN", "Infinity", "1e999", "null", "true"])
+def test_document_survives_damaged_numbers(bad):
+    entry = ann("a1", quote="Fear.", body="Kept", page=3, fraction=0.5)
+    text = render("Dune", "", [entry, ann("b2", body="Other", page=4, fraction=0.9)], KEY)
+    for field, value in (("p", "3"), ("f", "0.5"), ("t", "100.0"), ("m", "100.0")):
+        damaged = text.replace(f'"{field}":{value}', f'"{field}":{bad}', 1)
+        assert damaged != text
+        parsed = parse(damaged)
+        assert [a.uid for a in parsed.annotations] == ["a1", "b2"]
+        assert parsed.annotations[0].body == "Kept"
+        render("Dune", "", parsed.annotations, KEY)
+
+
+def test_a_damaged_marker_does_not_lose_the_place():
+    local = [ann("a1", quote="Fear.", body="Old", page=3, fraction=0.5)]
+    text = render("Dune", "", local, KEY)
+    edited = text.replace("Old", "New").replace('"p":3', '"p":"x"').replace('"f":0.5', '"f":"x"')
+    (merged,) = merge(local, set(), parse(edited).annotations, local).annotations
+    assert (merged.body, merged.page, merged.fraction) == ("New", 3, 0.5)
+
+
 # -- the merge -----------------------------------------------------------------------------
 
 
