@@ -429,3 +429,28 @@ def test_a_server_edit_survives_an_edit_made_here_during_the_sync(app, qtbot, bl
     (row,) = rows(notes)
     for text in (row["body"], note["content"]):
         assert "Changed here." in text and "Changed on the server." in text
+
+
+def test_nothing_syncs_unasked_with_sync_automatically_off(app, qtbot, blinko, monkeypatch):
+    sync = connect(app, qtbot)
+    asked = []
+    monkeypatch.setattr(sync, "sync", lambda book, on_done=None: asked.append(book.id))
+    reader, notes = open_dune(app)
+    assert len(asked) == 1  # on: opening a book syncs it
+    notes.setOpen(True)
+    assert len(asked) == 2  # and so does opening the sidebar
+    notes.addNote("Waiting to go out.")
+    assert notes._sync_timer.isActive()
+
+    sync.setAuto(False)
+    notes.flush()  # an edit made before the switch was turned off stays here too
+    notes.setOpen(False)
+    notes.setOpen(True)
+    notes.addNote("Another.")
+    assert not notes._sync_timer.isActive()
+    reader.close()
+    reader, notes = open_dune(app)
+    assert len(asked) == 2
+
+    notes.syncNow()  # the sidebar's button
+    assert len(asked) == 3

@@ -236,7 +236,7 @@ class ReaderController(QObject):
         self._toc.set_rows({**entry, "current": False} for entry in contents.toc)
         self._sections = contents.sections
         self.changed.emit()
-        self.notes.syncNow()
+        self.notes.sync_automatically()
         if self.koreader is not None:
             self.koreader.pull(book.info.path, lambda p: self._remote_progress(book.id, p))
 

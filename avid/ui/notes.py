@@ -92,7 +92,7 @@ class NotesController(QObject):
         self._sync_message = ""
         self._synced_at = 0.0
         self._sync_timer = QTimer(self, singleShot=True, interval=SYNC_DELAY_MS)
-        self._sync_timer.timeout.connect(self.syncNow)
+        self._sync_timer.timeout.connect(self.sync_automatically)
         web.selected.connect(self._selected)
         web.annotationClicked.connect(self._clicked)
         if sync is not None:
@@ -223,7 +223,7 @@ class NotesController(QObject):
             self._saved.notes_open = on
             self.changed.emit()
             if on:
-                self.syncNow()
+                self.sync_automatically()
 
     @Slot()
     def toggleOpen(self) -> None:
@@ -370,8 +370,16 @@ class NotesController(QObject):
 
     # -- sync ------------------------------------------------------------------------------
 
+    def sync_automatically(self) -> None:
+        """Sync unasked (a book or the sidebar opened, or an edit settled), unless
+        "Sync automatically" is off."""
+        self._sync_timer.stop()
+        if self.sync is not None and self.sync.active:
+            self.syncNow()
+
     @Slot()
     def syncNow(self) -> None:
+        """Sync because the reader asked to, whatever "Sync automatically" says."""
         self._sync_timer.stop()
         book = self.reader.book
         if self.sync is not None and book is not None and not book.error:
@@ -380,7 +388,7 @@ class NotesController(QObject):
     def flush(self) -> None:
         """The book is closing or Avid is quitting: send pending edits now."""
         if self._sync_timer.isActive():
-            self.syncNow()
+            self.sync_automatically()
 
     def _status(self, book_id: int, state: str, message: str) -> None:
         if not self._is_open(book_id):
