@@ -7,6 +7,8 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from avid import __version__
 from avid.app import APP_ID
 
@@ -38,3 +40,10 @@ def test_flatpak_deps_cover_the_runtime_dependencies():
     for source in module["sources"]:
         assert source["url"].startswith("https://files.pythonhosted.org/")
         assert re.fullmatch(r"[0-9a-f]{64}", source["sha256"])
+
+
+@pytest.mark.parametrize("launcher", ["flatpak/avid.sh", "appimage/build.sh"])
+def test_the_launchers_ignore_the_folder_avid_is_started_in(launcher):
+    text = (PACKAGING / launcher).read_text(encoding="utf-8")
+    (line,) = [line for line in text.splitlines() if line.startswith("exec ") and "avid" in line]
+    assert " -P -m avid" in line

@@ -98,7 +98,7 @@ def test_settings_dialog(qtbot, ui):
 
 
 def test_the_title_bar_choice_is_remembered(qtbot, ui):
-    _window, controller, _messages, _engine = ui
+    _window, controller, messages, _engine = ui
     controller.window.systemTitleBar = True
     engine = avid_app.create_engine("library", controller)
     second = engine.rootObjects()[0]
@@ -106,6 +106,7 @@ def test_the_title_bar_choice_is_remembered(qtbot, ui):
     try:
         assert second.property("useSystemTitleBar")
         assert second.property("frameless") is False
+        assert messages == []  # reading the choice back must not save it again (a binding loop)
     finally:
         second.close()
 

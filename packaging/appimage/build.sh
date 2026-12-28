@@ -37,7 +37,7 @@ install -Dm644 -t "$APPDIR/usr/share/licenses/io.github.ninjakasav.Avid" \
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/usr/python/bin/python3" -m avid "$@"
+exec "$HERE/usr/python/bin/python3" -P -m avid "$@"
 RUN
 chmod +x "$APPDIR/AppRun"
 
