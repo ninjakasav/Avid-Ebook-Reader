@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.8 — 2026-12-28
+
+- With "Sync automatically" off, notes sync only when you press "Sync now". Before, opening
+  a book or the notes sidebar synced them anyway.
+- The Flatpak and the AppImage always run their own code, whichever folder you start them in.
+- No more "Binding loop" warning at startup when the system title bar is on.
+
 ## 0.2.7 — 2026-12-27
 
 - Quitting while catalog covers are still loading no longer logs errors.

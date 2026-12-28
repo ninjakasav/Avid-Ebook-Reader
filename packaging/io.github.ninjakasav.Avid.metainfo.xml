@@ -42,6 +42,14 @@
     <category>Viewer</category>
   </categories>
   <releases>
+    <release version="0.2.8" date="2026-12-28">
+      <description>
+        <ul>
+          <li>With "Sync automatically" off, notes sync only when you press "Sync now".</li>
+          <li>Avid always runs its own code, whichever folder you start it in.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.7" date="2026-12-27">
       <description>
         <p>Quitting while catalog covers are still loading no longer logs errors. Otherwise internal changes only.</p>
