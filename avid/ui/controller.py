@@ -18,6 +18,7 @@ from avid.ui.catalogs.clients import CatalogClients
 from avid.ui.catalogs.controller import CatalogController
 from avid.ui.downloads import DownloadController
 from avid.ui.export import NotesExporter
+from avid.ui.highlights import HighlightSync
 from avid.ui.jobs import JobRunner
 from avid.ui.koreader import KoreaderSyncController
 from avid.ui.library.browser import LibraryBrowser
@@ -63,6 +64,7 @@ class AppController(QObject):
             db, jobs, secrets, transport=notes_transport, parent=self
         )
         self._reader = ReaderController(db, self._koreader, self._notesync, self)
+        self._highlights = HighlightSync(db, jobs, self._koreader, self._reader, self)
         self._exporter = NotesExporter(db, self)
         clients = CatalogClients(CatalogStore(db, secrets), transport=opds_transport)
         self._downloads = DownloadController(db, scanner, jobs, clients.get, parent=self)
@@ -84,6 +86,9 @@ class AppController(QObject):
     browser: LibraryBrowser = Property(QObject, lambda self: self._browser, constant=True)  # type: ignore
     scans: ScanCoordinator = Property(QObject, lambda self: self._scans, constant=True)  # type: ignore
     reader: ReaderController = Property(QObject, lambda self: self._reader, constant=True)  # type: ignore
+    highlightSync: HighlightSync = Property(  # type: ignore
+        QObject, lambda self: self._highlights, constant=True
+    )
     exporter: NotesExporter = Property(QObject, lambda self: self._exporter, constant=True)  # type: ignore
     catalogs: CatalogController = Property(QObject, lambda self: self._catalogs, constant=True)  # type: ignore
     downloads: DownloadController = Property(QObject, lambda self: self._downloads, constant=True)  # type: ignore
@@ -120,6 +125,7 @@ class AppController(QObject):
     @Slot()
     def shutdown(self) -> None:
         self._reader.save_now()  # before the job pool stops, so the last push goes out
+        self._highlights.flush()
         self._scans.shutdown()
         self._downloads.shutdown()
         self._catalogs.shutdown()

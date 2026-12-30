@@ -198,8 +198,8 @@ def test_the_page_can_reach_only_its_own_messages(app):
     meta = app.reader.channel.metaObject()
     methods = range(meta.methodOffset(), meta.methodCount())
     assert {bytes(meta.method(i).name().data()).decode() for i in methods} == {
-        "command", "ready", "opened", "relocated", "resolved", "searched", "failed", "key",
-        "selected", "annotationClicked", "openExternal",
+        "command", "ready", "opened", "relocated", "resolved", "placed", "located",
+        "searched", "failed", "key", "selected", "annotationClicked", "openExternal",
     }  # fmt: skip
     assert meta.propertyCount() == meta.propertyOffset()
 

@@ -77,6 +77,60 @@ export const resolveXPointer = async ({ xpointer, id }) => {
     send('resolved', { id, cfi, exact })
 }
 
+// Highlights from other devices ({ start, end, text }, the ends as XPointers) as CFIs in
+// this book with their chapter and how far into the book they are, in the same order. See
+// placeRange for `how`.
+export const placeHighlights = async ({ id, items }) => {
+    const view = state.view
+    const docs = new Map()
+    const placed = []
+    for (const { start, end, text } of items ?? []) {
+        let cfi = '', how = '', chapter = '', fraction = 0, ends = null
+        try {
+            const a = XPointer.parse(start), b = XPointer.parse(end)
+            const section = a && b && a.index === b.index && view?.book?.sections?.[a.index]
+            if (section?.createDocument) {
+                if (!docs.has(a.index)) docs.set(a.index, await section.createDocument())
+                const doc = docs.get(a.index)
+                const found = XPointer.placeRange(doc, a, b, text)
+                if (found.range) {
+                    const [from = 0, to = 1] = view.getSectionFractions().slice(a.index, a.index + 2)
+                    fraction = from + (to - from) * XPointer.fractionOf(doc, found.range)
+                    chapter = shorten(view.getProgressOf(a.index, found.range).tocItem?.label ?? '')
+                    cfi = view.getCFI(a.index, found.range)
+                    how = found.how
+                    ends = XPointer.fromRangeEnds(doc, a.index, found.range)
+                }
+            }
+        } catch (e) {
+            console.warn('could not place a highlight', e)
+        }
+        placed.push({ cfi, how, chapter, fraction, ...ends })
+    }
+    send('placed', { id, items: placed })
+}
+
+// The two ends of highlights made here ({ uid, cfi }), for the ones that are still missing
+// them: '' for one that holds no text.
+export const locateHighlights = async ({ id, items }) => {
+    const view = state.view
+    const docs = new Map()
+    const located = []
+    for (const { uid, cfi } of items ?? []) {
+        let ends = null
+        try {
+            const { index, anchor } = view.resolveCFI(cfi)
+            if (!docs.has(index)) docs.set(index, await view.book.sections[index].createDocument())
+            const doc = docs.get(index)
+            ends = XPointer.fromRangeEnds(doc, index, anchor(doc))
+        } catch (e) {
+            console.warn('could not locate a highlight', e)
+        }
+        located.push({ uid, start: ends?.start ?? '', end: ends?.end ?? '' })
+    }
+    send('located', { id, items: located })
+}
+
 export const onRelocate = ({ detail }) => {
     const loc = detail.location ?? {}
     // Before its first layout settles, foliate can report -1 or NaN here.

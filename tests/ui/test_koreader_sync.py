@@ -147,3 +147,65 @@ def test_another_device_s_place_is_offered_on_opening(qtbot, app, server):
     reader.bridge.opened(json.dumps({"toc": [], "sections": []}))
     qtbot.wait(300)
     assert not reader.remote.available
+
+
+def read_pages(qtbot, reader, count):
+    for page in range(1, count + 1):
+        xp = f"/body/DocFragment[2]/body/p[{page}]/text().0"
+        relocate(reader, page, f"epubcfi(/6/4!/4/{page * 2})", xpointer=xp)
+        reader._save()
+        qtbot.wait(50)
+
+
+def test_a_refused_sign_in_is_not_repeated_until_the_next_one(qtbot, app, server, monkeypatch):
+    monkeypatch.setattr(koreader_module, "PUSH_INTERVAL", 0)
+    sync = app.koreaderSync
+    sign_in(qtbot, sync)
+    sync._key = kosync.password_key("changed on the server")
+    reader = app.reader
+    reader.openBook(book_id(app, "epub"))
+    reader.bridge.ready()
+    read_pages(qtbot, reader, 1)
+    qtbot.waitUntil(lambda: sync.statusIsError, timeout=5000)
+    assert "password" in sync.status
+    before = len(server.requests)
+    read_pages(qtbot, reader, 4)
+    reader.close()
+    qtbot.wait(100)
+    assert len(server.requests) == before
+
+    sign_in(qtbot, sync, register=False)
+    assert sync.active and not sync.statusIsError
+
+
+def test_an_unreadable_password_is_not_sent(qtbot, app, server):
+    sync = app.koreaderSync
+    sign_in(qtbot, sync)
+    sync.secrets.delete("kosync")
+    sync._key = ""
+    before = len(server.requests)
+    reader = app.reader
+    reader.openBook(book_id(app, "epub"))
+    reader.bridge.ready()
+    read_pages(qtbot, reader, 2)
+    assert sync.statusIsError and "keyring" in sync.status
+    assert len(server.requests) == before
+
+
+def test_a_failed_push_waits_its_turn(qtbot, app, server):
+    sync = app.koreaderSync
+    sign_in(qtbot, sync)
+    busy = []
+
+    def too_many(request):
+        busy.append(request)
+        return httpx.Response(429)
+
+    sync.transport = httpx.MockTransport(too_many)
+    reader = app.reader
+    reader.openBook(book_id(app, "epub"))
+    reader.bridge.ready()
+    read_pages(qtbot, reader, 5)
+    qtbot.waitUntil(lambda: sync.statusIsError, timeout=5000)
+    assert len([r for r in busy if r.method == "PUT"]) == 1
+    assert "few minutes" in sync.status

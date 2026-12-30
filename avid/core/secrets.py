@@ -7,6 +7,9 @@ database. `Secrets` wraps keyring so tests and scratch runs can use memory inste
 from __future__ import annotations
 
 import contextlib
+import logging
+
+log = logging.getLogger(__name__)
 
 KEYRING_SERVICE = "avid"
 
@@ -34,7 +37,8 @@ class Secrets:
 
         try:
             return keyring.get_password(KEYRING_SERVICE, self._key(name)) or ""
-        except KeyringError:
+        except KeyringError as exc:
+            log.warning("the system keyring can't be read: %s", exc)
             return ""
 
     def set(self, name: int | str, password: str) -> None:

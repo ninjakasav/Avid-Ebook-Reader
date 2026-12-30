@@ -14,7 +14,7 @@
 import { clearSelection, drawAll, flash, setAnnotations, styleHighlights } from './annotations.js'
 import { watchInput } from './input.js'
 import { jump, turn } from './moves.js'
-import { afterOpen, onRelocate, open, resolveXPointer, search } from './session.js'
+import { afterOpen, locateHighlights, onRelocate, open, placeHighlights, resolveXPointer, search } from './session.js'
 import { $, fail, state } from './state.js'
 import { applyLayout, applyStyles, applyTheme, LAYOUTS, updateGap } from './styles.js'
 
@@ -60,6 +60,8 @@ export const commands = {
     })),
     search,
     resolveXPointer: afterOpen(resolveXPointer),
+    placeHighlights: afterOpen(placeHighlights),
+    locateHighlights: afterOpen(locateHighlights),
     clearSearch: () => {
         state.searching = null
         state.view?.clearSearch()

@@ -31,6 +31,7 @@ KEYS = {
     "sync.auto",
     "sync.device",
     "sync.deviceId",
+    "sync.highlights",
     "sync.server",
     "sync.username",
     "window.systemTitleBar",

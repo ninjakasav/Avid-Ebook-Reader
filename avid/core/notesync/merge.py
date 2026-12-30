@@ -90,6 +90,8 @@ def _keep_local_fields(remote: Annotation, local: Annotation) -> Annotation:
         result.fraction = result.fraction or local.fraction
     if not result.xpointer:
         result.xpointer = local.xpointer
+    if result.xpointer == local.xpointer:
+        result.xpointer_end = local.xpointer_end
     if not result.created_at:
         result.created_at = local.created_at
     return result

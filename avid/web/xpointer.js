@@ -102,3 +102,112 @@ export const toRange = (doc, { steps, text }) => {
     range.collapse(true)
     return { range, exact }
 }
+
+// -- highlights: a pair of XPointers, the end one just past the last character -------------
+
+// Spaces between words differ between the apps (and paragraphs have none between them
+// here), and soft hyphens come and go, so texts are compared without either.
+const DROPPED = /[\s\u00AD]+/g
+export const squeeze = text => String(text ?? '').replace(DROPPED, '')
+const kept = char => !/[\s\u00AD]/.test(char)
+
+// KOReader cuts a very long highlight's text short, and so does Avid; what there is must
+// still match.
+const CUT_SHORT = 3000
+
+const textNodes = doc => {
+    const nodes = []
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_CDATA_SECTION)
+    while (walker.nextNode())
+        if (!walker.currentNode.parentElement?.closest('script, style')) nodes.push(walker.currentNode)
+    return nodes
+}
+
+// The parts of a range's text: [{ node, from, to }], without blank ones.
+const partsOf = (doc, range) => textNodes(doc)
+    .filter(node => range.intersectsNode(node))
+    .map(node => ({
+        node,
+        from: node === range.startContainer ? range.startOffset : 0,
+        to: node === range.endContainer ? range.endOffset : node.nodeValue.length,
+    }))
+    .filter(({ node, from, to }) => /\S/.test(node.nodeValue.slice(from, to)))
+
+const textOf = (doc, range) =>
+    squeeze(partsOf(doc, range).map(({ node, from, to }) => node.nodeValue.slice(from, to)).join(''))
+
+const between = (doc, [startNode, startOffset], [endNode, endOffset]) => {
+    const range = doc.createRange()
+    range.setStart(startNode, startOffset)
+    range.setEnd(endNode, endOffset)
+    return range
+}
+
+// The XPointers of a highlight's two ends, on its first and last letters: { start, end },
+// or null when the range holds no text.
+export const fromRangeEnds = (doc, index, range) => {
+    const parts = partsOf(doc, range)
+    if (!parts.length) return null
+    const first = parts[0], last = parts[parts.length - 1]
+    let from = first.from, to = last.to
+    while (/\s/.test(first.node.nodeValue[from])) from++
+    while (/\s/.test(last.node.nodeValue[to - 1])) to--
+    const at = (node, offset) => fromRange(doc, index, between(doc, [node, offset], [node, offset]))
+    return { start: at(first.node, from), end: at(last.node, to) }
+}
+
+// How far into the document's text a range starts, from 0 to 1.
+export const fractionOf = (doc, range) => {
+    let before = 0, total = 0
+    for (const node of textNodes(doc)) {
+        if (range.comparePoint(node, 0) < 0)
+            before += node === range.startContainer ? range.startOffset : node.length
+        total += node.length
+    }
+    return total ? before / total : 0
+}
+
+// The one place in the document that reads `wanted` (squeezed), or null when there is none
+// or more than one.
+const findText = (doc, wanted) => {
+    const nodes = textNodes(doc)
+    const starts = []
+    let all = ''
+    for (const node of nodes) {
+        starts.push(all.length)
+        all += squeeze(node.nodeValue)
+    }
+    const at = all.indexOf(wanted)
+    if (at < 0 || all.indexOf(wanted, at + 1) >= 0) return null
+    // Where the nth kept character is.
+    const locate = n => {
+        let i = starts.length - 1
+        while (starts[i] > n) i--
+        let left = n - starts[i]
+        const text = nodes[i].nodeValue
+        for (let offset = 0; offset < text.length; offset++)
+            if (kept(text[offset]) && left-- === 0) return [nodes[i], offset]
+        return [nodes[i], text.length]
+    }
+    const [startNode, startOffset] = locate(at)
+    const [endNode, endOffset] = locate(at + wanted.length - 1)
+    return between(doc, [startNode, startOffset], [endNode, endOffset + 1])
+}
+
+// Where a highlight from elsewhere is in `doc`: { range, how }. `how` is 'exact' when its
+// XPointers hold its text, 'found' when only the text itself was found, once, and '' (with
+// no range) when neither: better no place than a wrong one.
+export const placeRange = (doc, start, end, text) => {
+    const wanted = squeeze(text)
+    if (!wanted) return { range: null, how: '' }
+    const a = toRange(doc, start), b = toRange(doc, end)
+    if (a.exact && b.exact) {
+        const range = between(doc, [a.range.startContainer, a.range.startOffset],
+            [b.range.startContainer, b.range.startOffset])
+        const here = textOf(doc, range)
+        if (here === wanted || (wanted.length >= CUT_SHORT && here.startsWith(wanted)))
+            return { range, how: 'exact' }
+    }
+    const range = findText(doc, wanted)
+    return range ? { range, how: 'found' } : { range: null, how: '' }
+}

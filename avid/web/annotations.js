@@ -84,13 +84,16 @@ const reportSelection = (doc, index) => {
             dropSelection()
             return
         }
-        let cfi = '', xpointer = ''
+        let cfi = '', ends = null
         try { cfi = state.view.getCFI(index, range) } catch { /* no CFI: can't keep it */ }
-        try { xpointer = XPointer.fromRange(doc, index, range) } catch { /* fine without */ }
+        try { ends = XPointer.fromRangeEnds(doc, index, range) } catch { /* fine without */ }
         const rect = pageRect(doc, range)
         if (!cfi || !visible(rect)) { dropSelection(); return }
         setMenu('selection')
-        send('selected', { cfi, xpointer, text: text.slice(0, 4000), ...rect })
+        send('selected', {
+            cfi, xpointer: ends?.start ?? '', xpointerEnd: ends?.end ?? '',
+            text: text.slice(0, 4000), ...rect,
+        })
     }, 10)
 }
 

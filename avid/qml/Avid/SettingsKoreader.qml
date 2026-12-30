@@ -110,6 +110,18 @@ SettingsSection {
         onToggled: section.sync.setAuto(checked)
     }
 
+    OptionSwitch {
+        objectName: "syncHighlightsSwitch"
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.space3
+        visible: section.sync.signedIn
+        enabled: section.sync.auto
+        checked: section.sync.highlights
+        text: qsTr("Sync highlights and notes")
+        note: qsTr("Share an EPUB's highlights and their notes with your e-reader through the sync server. Needs BookOrbit. Deleting one here also deletes it on your other devices.")
+        onToggled: section.sync.setHighlights(checked)
+    }
+
     RowLayout {
         Layout.fillWidth: true
         Layout.topMargin: Theme.space3

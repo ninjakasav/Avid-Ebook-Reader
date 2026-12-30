@@ -33,7 +33,8 @@ class Annotation:
     chapter: str = ""
     page: int = 0
     fraction: float = 0.0
-    xpointer: str = ""
+    xpointer: str = ""  # its start, for KOReader
+    xpointer_end: str = ""  # a highlight's end
     created_at: float = field(default_factory=time.time)
     updated_at: float = 0.0
     deleted: bool = False
@@ -66,7 +67,7 @@ class NoteLink:
 
 
 _COLUMNS = (
-    "uid, kind, cfi, quote, body, color, chapter, page, fraction, xpointer,"
+    "uid, kind, cfi, quote, body, color, chapter, page, fraction, xpointer, xpointer_end,"
     " created_at, updated_at, deleted_at"
 )
 
@@ -83,6 +84,7 @@ def _row(r) -> Annotation:
         page=int(r["page"] or 0),
         fraction=float(r["fraction"] or 0),
         xpointer=r["xpointer"] or "",
+        xpointer_end=r["xpointer_end"] or "",
         created_at=float(r["created_at"]),
         updated_at=float(r["updated_at"]),
         deleted=r["deleted_at"] is not None,
@@ -142,6 +144,14 @@ class AnnotationStore:
             self._upsert(conn, book_id, changed)
         return changed
 
+    def set_ends(self, uid: str, start: str, end: str) -> None:
+        """Where a highlight is, for KOReader. Not an edit, so its time stays."""
+        with self.db.write() as conn:
+            conn.execute(
+                "UPDATE annotations SET xpointer = ?, xpointer_end = ? WHERE uid = ?",
+                (start, end, uid),
+            )
+
     def delete(self, uid: str) -> None:
         now = time.time()
         with self.db.write() as conn:
@@ -149,6 +159,9 @@ class AnnotationStore:
                 "UPDATE annotations SET deleted_at = ?, updated_at = ? WHERE uid = ?",
                 (now, now, uid),
             )
+            # The note service's sync drops the row, so a sync server's own mark is kept
+            # with its link.
+            conn.execute("UPDATE annotation_links SET deleted = 'here' WHERE uid = ?", (uid,))
 
     def replace(self, book_id: int, annotations: list[Annotation]) -> None:
         """Make the book's annotations exactly these (after a sync): rows not among them
@@ -169,14 +182,15 @@ class AnnotationStore:
         conn.execute(
             """
             INSERT INTO annotations (book_id, uid, kind, cfi, quote, body, color, chapter,
-                                     page, fraction, xpointer, created_at, updated_at,
-                                     deleted_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     page, fraction, xpointer, xpointer_end, created_at,
+                                     updated_at, deleted_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(uid) DO UPDATE SET
                 kind = excluded.kind, cfi = excluded.cfi, quote = excluded.quote,
                 body = excluded.body, color = excluded.color, chapter = excluded.chapter,
                 page = excluded.page, fraction = excluded.fraction,
-                xpointer = excluded.xpointer, updated_at = excluded.updated_at,
+                xpointer = excluded.xpointer, xpointer_end = excluded.xpointer_end,
+                updated_at = excluded.updated_at,
                 deleted_at = excluded.deleted_at
             """,
             (
@@ -191,6 +205,7 @@ class AnnotationStore:
                 a.page,
                 a.fraction,
                 a.xpointer or None,
+                a.xpointer_end or None,
                 a.created_at,
                 a.updated_at,
                 a.updated_at if a.deleted else None,

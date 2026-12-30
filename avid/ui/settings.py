@@ -51,6 +51,7 @@ class AppSettings:
     sync_device = Text("sync.device")  # "" for the computer's name
     sync_device_id = Text("sync.deviceId")
     sync_auto = Flag("sync.auto", default=True)
+    sync_highlights = Flag("sync.highlights")  # other devices' highlights, unasked
 
     # Note sync
     notes_service = Choice("notes.service", SERVICES)  # "" when disconnected

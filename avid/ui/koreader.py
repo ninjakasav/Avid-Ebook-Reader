@@ -2,7 +2,8 @@
 
 The account is a server, a user name and the password's MD5 (KOReader's "key"), kept in
 the system keyring. Network calls run on the job pool and never hold up reading: a
-failure is remembered in `status` for Settings and logged, and the next push retries.
+failure is remembered in `status` for Settings and logged, and a later push retries. A
+refused sign-in stops them until the next one: asking again gets the account locked out.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import httpx
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from avid.core import kosync
+from avid.core.annotsync.bookorbit import TIMEOUT, BookOrbitClient
 from avid.core.db import Database
 from avid.core.kosync import KosyncClient, KosyncError, Progress
 from avid.core.secrets import Secrets
@@ -60,7 +62,8 @@ class KoreaderSyncController(QObject):
         self._error = False
         self._hashes: dict[str, tuple[int, float, str]] = {}
         self._pushed: dict[str, tuple[float, str, float]] = {}  # doc → (time, where, %)
-        self._key: str | None = None  # the keyring's copy, read once
+        self._key = ""  # the keyring's copy, read once
+        self._refused = False  # the server or the keyring refused: wait for a sign-in
         if not self._saved.sync_device_id:
             self._saved.sync_device_id = kosync.new_device_id()
 
@@ -90,19 +93,28 @@ class KoreaderSyncController(QObject):
     def _get_status_is_error(self) -> bool:
         return self._error
 
+    def _get_highlights(self) -> bool:
+        return self._saved.sync_highlights
+
+    @property
+    def account(self) -> str:
+        """Whose highlights the server's are."""
+        return f"{self._get_username()}@{self._get_server()}"
+
     @property
     def device_id(self) -> str:
         return self._saved.sync_device_id
 
     @property
     def active(self) -> bool:
-        return self._get_signed_in() and self._get_auto()
+        return self._get_signed_in() and self._get_auto() and not self._refused
 
     server = Property(str, _get_server, notify=changed)
     username = Property(str, _get_username, notify=changed)
     signedIn = Property(bool, _get_signed_in, notify=changed)
     deviceName = Property(str, _get_device_name, notify=changed)
     auto = Property(bool, _get_auto, notify=changed)
+    highlights: bool = Property(bool, _get_highlights, notify=changed)  # type: ignore
     busy = Property(bool, _get_busy, notify=changed)
     status = Property(str, _get_status, notify=changed)
     statusIsError = Property(bool, _get_status_is_error, notify=changed)
@@ -120,9 +132,28 @@ class KoreaderSyncController(QObject):
             transport=self.transport,
         )
 
+    def highlights_client(self, timeout: httpx.Timeout = TIMEOUT) -> BookOrbitClient:
+        """The same account's highlights. Raises ServiceError for an address not to use."""
+        return BookOrbitClient(
+            self._get_server(),
+            self._get_username(),
+            self._secret(),
+            transport=self.transport,
+            timeout=timeout,
+        )
+
+    def refused(self) -> None:
+        """The server turned the account down: nothing more unasked until a sign-in."""
+        self._refused = True
+
     def _secret(self) -> str:
-        if self._key is None:
+        """The key, or KosyncError: an empty one would only come back as a wrong password."""
+        if not self._key:
             self._key = self.secrets.get(SECRET)
+        if not self._key:
+            raise KosyncError(
+                "auth", "The saved password can't be read from the system keyring. Sign in again."
+            )
         return self._key
 
     # -- account ---------------------------------------------------------------------------
@@ -159,6 +190,7 @@ class KoreaderSyncController(QObject):
             try:
                 self.secrets.set(SECRET, key)
                 self._key = key
+                self._refused = False
             except Exception as exc:  # the keyring refused
                 self._set_status(str(exc), True)
                 return
@@ -177,7 +209,8 @@ class KoreaderSyncController(QObject):
     @Slot()
     def signOut(self) -> None:
         self.secrets.delete(SECRET)
-        self._key = None
+        self._key = ""
+        self._refused = False
         self._saved.sync_username = ""
         self._pushed.clear()
         self._set_status("")
@@ -191,6 +224,12 @@ class KoreaderSyncController(QObject):
     @Slot(bool)
     def setAuto(self, on: bool) -> None:
         self._saved.sync_auto = on
+        self._refused = False
+        self.changed.emit()
+
+    @Slot(bool)
+    def setHighlights(self, on: bool) -> None:
+        self._saved.sync_highlights = on
         self.changed.emit()
 
     # -- progress --------------------------------------------------------------------------
@@ -222,7 +261,7 @@ class KoreaderSyncController(QObject):
         try:
             client = self._client()
         except KosyncError as exc:
-            self._set_status(str(exc), True)
+            self._failed(exc)
             return
         device_id = self.device_id
 
@@ -256,7 +295,7 @@ class KoreaderSyncController(QObject):
         try:
             client = self._client()
         except KosyncError as exc:
-            self._set_status(str(exc), True)
+            self._failed(exc)
             return
         device, device_id = self._get_device_name(), self.device_id
 
@@ -269,13 +308,15 @@ class KoreaderSyncController(QObject):
                 self._set_status("")
 
         def failed(exc: BaseException) -> None:
-            self._pushed.pop(document, None)  # try again on the next page
+            self._pushed[document] = (now, "", -1.0)  # not sent: again after PUSH_INTERVAL
             self._failed(exc)
 
         self.jobs.submit(run, done, failed)
 
     def _failed(self, exc: BaseException) -> None:
         log.warning("kosync: %s", exc)
+        if isinstance(exc, KosyncError) and exc.kind == "auth":
+            self.refused()
         if isinstance(exc, KosyncError):
             self._set_status(str(exc), True)
         else:

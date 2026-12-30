@@ -1,5 +1,7 @@
 import pytest
 
+from avid.core import db as db_module
+from avid.core.annotsync.links import LinkStore
 from avid.core.db import Database
 from avid.core.libraries import LibraryError, LibraryStore, display_path
 
@@ -13,10 +15,30 @@ def store(tmp_path):
 
 def test_migrations_are_applied_once(tmp_path):
     db = Database(tmp_path / "x.sqlite3")
-    assert db.schema_version == 7
+    assert db.schema_version == 10
     db.close()
     db = Database(tmp_path / "x.sqlite3")
-    assert db.schema_version == 7
+    assert db.schema_version == 10
+    db.close()
+
+
+def test_highlight_links_survive_their_migration(tmp_path, monkeypatch):
+    every = db_module._migrations()
+    monkeypatch.setattr(db_module, "_migrations", lambda: [m for m in every if m[0] <= 8])
+    db = Database(tmp_path / "x.sqlite3")
+    with db.write() as conn:
+        conn.execute("INSERT INTO libraries (name, root_path, created_at) VALUES ('L', '/l', 0)")
+        conn.execute(
+            "INSERT INTO books (library_id, rel_path, format, size, mtime, fingerprint, title,"
+            " sort_title, added_at) VALUES (1, 'a.epub', 'epub', 1, 1, 'f', 'B', 'b', 0)"
+        )
+        conn.execute("INSERT INTO annotation_links VALUES (1, 'a', 7, 'u', 2, 'd', 's', 'e', '{}')")
+    db.close()
+    monkeypatch.undo()
+    db = Database(tmp_path / "x.sqlite3")
+    link = LinkStore(db).links(1, "a")["u"]
+    assert (link.server_id, link.version, link.datetime) == (7, 2, "d")
+    assert (link.start, link.end, link.deleted) == ("s", "e", "")
     db.close()
 
 

@@ -140,8 +140,13 @@ def test_registering_for_koreader_sync(qtbot, ui):
     assert find_item(content, "syncStatus").property("text") == ""
     shot(window, "settings-sync.png")
 
+    highlights = find_item(content, "syncHighlightsSwitch")
+    assert not highlights.property("checked")
+    flip(highlights)
+    assert controller.koreaderSync.highlights
     flip(auto)
     assert not controller.koreaderSync.auto
+    assert not highlights.property("enabled")
     device = find_item(content, "syncDeviceField")
     device.setProperty("text", "  Study   desk ")
     QMetaObject.invokeMethod(device, "editingFinished")

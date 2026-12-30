@@ -65,6 +65,7 @@ class NotesController(QObject):
     changed = Signal()  # the list, counts, filter or query
     menuChanged = Signal()
     syncChanged = Signal()
+    editedHere = Signal()  # an annotation was made, changed or deleted by the reader
     editRequested = Signal(str)  # open this entry's editor in the sidebar
 
     def __init__(
@@ -196,6 +197,11 @@ class NotesController(QObject):
         self.web.send("annotations", {"items": items})
 
     def _edited(self) -> None:
+        self.received()
+        self.editedHere.emit()
+
+    def received(self) -> None:
+        """The book's annotations have changed: show them, and sync its note soon."""
         self.load()
         if self.sync is not None and self.sync.active:
             self._sync_timer.start()
@@ -284,6 +290,7 @@ class NotesController(QObject):
                 quote=menu["text"],
                 color=color,
                 xpointer=menu["xpointer"],
+                xpointer_end=menu["xpointer_end"],
             )
         self.dismissMenu()
         self._edited()

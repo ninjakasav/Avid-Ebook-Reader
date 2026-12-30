@@ -74,7 +74,8 @@ class Spot:
 
     cfi: str  # "" when the selection was cleared
     text: str
-    xpointer: str
+    xpointer: str  # its start, and its end
+    xpointer_end: str
     x: float
     y: float
     width: float
@@ -86,10 +87,35 @@ class Spot:
             cfi=str(data.get("cfi") or ""),
             text=str(data.get("text") or ""),
             xpointer=str(data.get("xpointer") or ""),
+            xpointer_end=str(data.get("xpointerEnd") or ""),
             x=float(data.get("x") or 0),
             y=float(data.get("y") or 0),
             width=float(data.get("width") or 0),
             height=float(data.get("height") or 0),
+        )
+
+
+@dataclass(frozen=True)
+class Placement:
+    """Where the page put a highlight from another device."""
+
+    cfi: str  # "" when it has no place in this book
+    how: str  # "exact", "found" (by its text), or ""
+    chapter: str = ""
+    fraction: float = 0.0
+    start: str = ""  # XPointers
+    end: str = ""
+
+    @classmethod
+    def parse(cls, data: dict[str, Any]) -> Placement:
+        fraction = data.get("fraction")
+        return cls(
+            cfi=str(data.get("cfi") or ""),
+            how=str(data.get("how") or ""),
+            chapter=str(data.get("chapter") or ""),
+            fraction=float(fraction) if isinstance(fraction, (int, float)) else 0.0,
+            start=str(data.get("start") or ""),
+            end=str(data.get("end") or ""),
         )
 
 
@@ -98,6 +124,8 @@ class ReaderPage(QObject):
     opened = Signal(object)  # Contents
     relocated = Signal(object)  # Location
     resolved = Signal(int, str)  # a resolveXPointer request's id, and its CFI or ""
+    placed = Signal(int, object)  # a placeHighlights request's id, and its Placements
+    located = Signal(int, object)  # a locateHighlights request's id, and {uid: (start, end)}
     searched = Signal(object)  # SearchHits
     failed = Signal(str)
     keyPressed = Signal(str)  # "ctrl+b", or a selection-menu key: h, n, tab
@@ -139,6 +167,21 @@ class ReaderBridge(QObject):
     def resolved(self, payload: str) -> None:
         data = _load(payload)
         self._page.resolved.emit(int(data.get("id") or 0), str(data.get("cfi") or ""))
+
+    @Slot(str)
+    def placed(self, payload: str) -> None:
+        data = _load(payload)
+        items = [Placement.parse(item) for item in _dicts(data.get("items"))]
+        self._page.placed.emit(int(data.get("id") or 0), items)
+
+    @Slot(str)
+    def located(self, payload: str) -> None:
+        data = _load(payload)
+        ends = {
+            str(item.get("uid") or ""): (str(item.get("start") or ""), str(item.get("end") or ""))
+            for item in _dicts(data.get("items"))
+        }
+        self._page.located.emit(int(data.get("id") or 0), ends)
 
     @Slot(str)
     def searched(self, payload: str) -> None:

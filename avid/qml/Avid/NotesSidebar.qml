@@ -137,7 +137,7 @@ Rectangle {
         x: Theme.space3
         y: controls.y + controls.height + Theme.space4
         width: parent.width - 2 * Theme.space3
-        height: syncBar.y - y
+        height: highlightBar.y - y
         clip: true
         model: root.notes.model
         spacing: Theme.space1
@@ -167,6 +167,53 @@ Rectangle {
         font: Theme.fontUiSmall
         lineHeight: 1.3
         color: Theme.textMuted
+    }
+
+    // -- highlights from other devices, through the KOReader sync server ------------------------
+
+    Item {
+        id: highlightBar
+
+        readonly property var sync: Backend.app.highlightSync
+
+        y: syncBar.y - height
+        width: parent.width
+        height: sync.available ? Math.max(48, highlightStatus.implicitHeight + 2 * Theme.space3) : 0
+        visible: height > 0
+
+        Rectangle {
+            x: 1
+            width: parent.width - 1
+            height: 1
+            color: Theme.borderDefault
+        }
+
+        UiText {
+            id: highlightStatus
+
+            objectName: "highlightStatus"
+            x: Theme.space5
+            anchors.verticalCenter: parent.verticalCenter
+            width: syncHighlights.x - x - Theme.space3
+            wrapMode: Text.WordWrap
+            text: highlightBar.sync.status.length > 0 ? highlightBar.sync.status
+                                                      : qsTr("Highlights on your e-reader")
+            font: Theme.fontUiCaption
+            color: highlightBar.sync.statusIsError ? Theme.statusError : Theme.textMuted
+        }
+
+        TextLink {
+            id: syncHighlights
+
+            objectName: "syncHighlights"
+            x: parent.width - width - Theme.space5
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Sync now")
+            color: Theme.accent
+            hoverColor: Theme.textPrimary
+            enabled: !highlightBar.sync.busy
+            onClicked: highlightBar.sync.syncNow()
+        }
     }
 
     // -- sync status ------------------------------------------------------------------------

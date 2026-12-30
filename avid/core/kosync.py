@@ -22,6 +22,7 @@ from avid.core.net import USER_AGENT, ServiceError, normalize_server, plain_http
 DEFAULT_SERVER = "https://sync.koreader.rocks"
 ACCEPT = "application/vnd.koreader.v1+json"
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+TOO_MANY = "The sync server is refusing more requests for now. Try again in a few minutes."
 MAX_RESPONSE = 64 * 1024  # progress records are a few hundred bytes
 
 SAMPLE = 1024
@@ -134,6 +135,8 @@ class KosyncClient:
             raise KosyncError("auth", "The user name or password is wrong.")
         if response.status_code == 402:
             raise KosyncError("exists", "That user name is taken on this server.")
+        if response.status_code == 429:
+            raise KosyncError("server", TOO_MANY)
         if response.status_code >= 400:
             raise KosyncError("server", f"The sync server answered {response.status_code}.")
         if len(response.content) > MAX_RESPONSE:
