@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- Highlights and their notes sync with your other devices, such as a Kobo, through a
+  BookOrbit server. It is off at first: turn on "Sync highlights and notes" under Settings →
+  KOReader sync, or press "Sync now" in the notes sidebar. EPUB and KEPUB only.
+- Deletions sync too: a highlight deleted in Avid is also deleted on your other devices, and
+  the other way round. One that was edited in the meantime is kept.
+- When the sync server refuses the password, Avid stops asking until you sign in again.
+  Before, it asked again on every page, until the server blocked it for a while.
+- Avid says so when the system keyring can't be read, instead of calling the password wrong.
+
 ## 0.2.8 — 2026-12-28
 
 - With "Sync automatically" off, notes sync only when you press "Sync now". Before, opening

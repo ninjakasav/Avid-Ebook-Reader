@@ -22,6 +22,7 @@
       <li>Reading progress and bookmarks that survive renaming and moving files</li>
       <li>Highlights and Markdown notes in a sidebar, synced to a Blinko note server</li>
       <li>Reading position synced with KOReader through a KOReader sync server</li>
+      <li>Highlights synced with other devices, such as a Kobo, through a BookOrbit server</li>
       <li>Light, dark and OLED modes with a choice of accent colour</li>
     </ul>
   </description>
@@ -42,6 +43,15 @@
     <category>Viewer</category>
   </categories>
   <releases>
+    <release version="0.3.0" date="2026-12-30">
+      <description>
+        <ul>
+          <li>Highlights and their notes sync with your other devices, such as a Kobo, through a BookOrbit server. Off at first.</li>
+          <li>Deleting a highlight in Avid then also deletes it on your other devices.</li>
+          <li>When the sync server refuses the password, Avid stops asking until you sign in again.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.8" date="2026-12-28">
       <description>
         <ul>

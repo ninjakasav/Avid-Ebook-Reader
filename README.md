@@ -27,6 +27,8 @@ note server.
   merge. The sync layer is pluggable, so other note services can follow.
 - **KOReader sync.** Share your reading position with KOReader through a KOReader sync
   server.
+- **Highlights on your e-reader.** With a [BookOrbit](https://github.com/bookorbit/bookorbit)
+  server, an EPUB's highlights and notes sync with your other devices, such as a Kobo.
 - **OPDS catalogs.** Browse OPDS 1.2 and 2.0 catalogs, search them, and download books
   straight into a library.
 - **Your look.** Light, dark and OLED modes, or follow the system, with a choice of
@@ -46,7 +48,7 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 ```
 
 ```bash
-flatpak install --user Avid-0.2.8.flatpak
+flatpak install --user Avid-0.3.0.flatpak
 ```
 
 ```bash
@@ -70,12 +72,17 @@ cd Avid-Ebook-Reader && ./build.sh setup && ./build.sh run
 
 ## Setting up sync
 
-Both are optional and live in **Settings** (Ctrl+, or the sliders button at the bottom
+All of these are optional and live in **Settings** (Ctrl+, or the sliders button at the bottom
 of the sidebar).
 
 - **KOReader sync:** enter your sync server (the default is KOReader's public server), a
   user name and password, and choose **Sign in** or **Register**. Positions match between
   devices that have the same EPUB file.
+- **Highlights through BookOrbit:** sign in to your BookOrbit server under KOReader sync and
+  turn on **Sync highlights and notes**. **Sync now** in the notes sidebar does it at any
+  time. Deleting a highlight in Avid also deletes it on your other devices. For Avid's
+  highlights to reach a Kobo, turn on "Sync BookOrbit highlights to Kobo" in BookOrbit, and
+  read the KEPUB that the Kobo got from there.
 - **Notes sync (Blinko):** in Blinko, create an access token in its settings. In Avid,
   enter your Blinko server's address and the token and choose **Connect**. Each book's
   note is tagged `#avid/books` (you can change the tag). A book gets a note on the server
