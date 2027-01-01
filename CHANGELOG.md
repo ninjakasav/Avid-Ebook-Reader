@@ -21,8 +21,7 @@
 ## 0.2.7 — 2026-12-27
 
 - Quitting while catalog covers are still loading no longer logs errors.
-- Otherwise internal changes only: clearer names in the code, more tests, and `PLAN.md`
-  describes the app as it is.
+- Otherwise internal changes only: clearer names in the code and more tests.
 
 ## 0.2.6 — 2026-12-27
 

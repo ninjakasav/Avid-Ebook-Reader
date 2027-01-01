@@ -1,4 +1,4 @@
-"""Download destinations, file checks and the queue (PLAN §8): a hostile feed can't
+"""Download destinations, file checks and the queue: a hostile feed can't
 name a file outside the library, and what arrives must be the book it claims to be."""
 
 from __future__ import annotations

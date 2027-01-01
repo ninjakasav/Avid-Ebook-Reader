@@ -113,8 +113,6 @@ can't run their scripts or reach the network.
 Set `AVID_DATA_DIR` and `AVID_CACHE_DIR` to run against other folders, and
 `AVID_KEYRING=memory` to keep test runs out of your keyring.
 
-- **Architecture and plans:** [PLAN.md](PLAN.md) describes the design, the data model and
-  each milestone, with what was built.
 - **Packaging:** `packaging/` holds the desktop entry, AppStream metadata, icon, the
   Flatpak manifest (KDE 6.11 runtime with the PySide6 BaseApp) and the AppImage script.
   Python dependencies for the Flatpak are pinned in `packaging/flatpak/python3-deps.json`;

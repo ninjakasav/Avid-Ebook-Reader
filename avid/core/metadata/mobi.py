@@ -1,5 +1,5 @@
 """MOBI, AZW and AZW3: the PalmDB container, the MOBI header in record 0 and its EXTH
-block (PLAN §5): title, authors, publisher, description, ISBN/ASIN, subjects, date,
+block: title, authors, publisher, description, ISBN/ASIN, subjects, date,
 language, and the cover image the EXTH points to.
 
 Every offset and length read from the file is checked before it is used: a damaged

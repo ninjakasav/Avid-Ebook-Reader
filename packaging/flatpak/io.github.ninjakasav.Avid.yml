@@ -1,4 +1,4 @@
-# Flatpak build of Avid (PLAN M5): the KDE runtime with the PySide6 BaseApp, which
+# Flatpak build of Avid: the KDE runtime with the PySide6 BaseApp, which
 # brings PySide6 and Qt WebEngine. Python packages beyond those are pinned wheels in
 # python3-deps.json (tools/flatpak_deps.py writes it from the tested venv).
 #

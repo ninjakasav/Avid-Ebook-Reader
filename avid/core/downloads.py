@@ -1,4 +1,4 @@
-"""Downloads from catalogs into a library (PLAN §8): the queue, safe destinations,
+"""Downloads from catalogs into a library: the queue, safe destinations,
 and checking what arrived before it becomes a book.
 
 A book goes to `<library>/OPDS/<catalog>/<Author> - <Title>.<ext>`. Every part of that

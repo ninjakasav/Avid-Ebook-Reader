@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AppImage of Avid (PLAN M5's fallback to the Flatpak): a standalone CPython from uv
+# AppImage of Avid (the fallback to the Flatpak): a standalone CPython from uv
 # with Avid and its PyPI wheels (PySide6 bundles its own Qt and Qt WebEngine), packed
 # by appimagetool. Downloads CPython, the wheels and appimagetool when it runs.
 #
